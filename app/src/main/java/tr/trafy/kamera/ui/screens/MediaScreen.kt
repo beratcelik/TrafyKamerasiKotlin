@@ -336,7 +336,11 @@ fun MediaScreen(
     }
 
     playbackUri?.let { uri ->
-        VideoPlayerOverlay(url = uri, onDismiss = { viewModel.clearPlaybackUri() })
+        VideoPlayerOverlay(
+            url       = uri,
+            onDismiss = { viewModel.clearPlaybackUri() },
+            onError   = { viewModel.onPlaybackStreamFailed() },
+        )
     }
 
     allwinnerPlaybackUri?.let { uri ->
@@ -677,6 +681,10 @@ private fun MediaGrid(
                                         // Allwinner: buffer RTP2P to a temp .ts then play via IjkPlayer.
                                         onPlayAllwinner(file)
                                     }
+                                    // Cam dropped while the dialog was open: its
+                                    // URL (e.g. GP rtsp://) is meaningless without
+                                    // the protocol-specific prepare step.
+                                    null -> Unit
                                     else -> onPlayInApp(file)
                                 }
                             }
@@ -956,8 +964,9 @@ private fun formatFileName(name: String): String {
  * Dismissed by the back button or the back gesture.
  */
 @Composable
-private fun VideoPlayerOverlay(url: String, onDismiss: () -> Unit) {
+private fun VideoPlayerOverlay(url: String, onDismiss: () -> Unit, onError: () -> Unit) {
     BackHandler(onBack = onDismiss)
+    val currentOnError by androidx.compose.runtime.rememberUpdatedState(onError)
 
     val bufferingState = remember { mutableStateOf(true) }
     val playerRef      = remember { mutableStateOf<MjpegRtspPlayer?>(null) }
@@ -1014,6 +1023,12 @@ private fun VideoPlayerOverlay(url: String, onDismiss: () -> Unit) {
                             )
                             player.onFirstFrame = {
                                 bufferingState.value = false
+                            }
+                            // Called on the player thread after all retries failed.
+                            player.onError = { msg ->
+                                Log.e("MediaScreen", "VideoPlayerOverlay player failed: $msg")
+                                android.os.Handler(android.os.Looper.getMainLooper())
+                                    .post { currentOnError() }
                             }
                             // Route per-frame bitmaps into the AI pipeline when
                             // the toggle is on. `currentOnFrame` is wrapped with

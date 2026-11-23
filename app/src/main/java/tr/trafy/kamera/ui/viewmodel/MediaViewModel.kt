@@ -412,17 +412,37 @@ class MediaViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _isPreparingPlayback.value = true
             try {
-                val ok = gpRepo.preparePlayback(device.protocol.deviceIp, fileIndex)
+                // The cam sometimes drops the first control session right after
+                // a mode switch; one retry clears most of those.
+                var ok = gpRepo.preparePlayback(device.protocol.deviceIp, fileIndex)
+                if (!ok) {
+                    Log.w(TAG, "playFile: preparePlayback failed — retrying once")
+                    kotlinx.coroutines.delay(1_000L)
+                    ok = gpRepo.preparePlayback(device.protocol.deviceIp, fileIndex)
+                }
                 if (ok) {
                     _playbackUri.value = GeneralplusMediaRepository.RTSP_URL
                     Log.i(TAG, "playFile: ready — emitting RTSP URL")
                 } else {
                     Log.e(TAG, "playFile: preparePlayback failed")
+                    _userMessages.emit(MediaUserMessage.PlaybackFailed)
                 }
             } finally {
                 _isPreparingPlayback.value = false
             }
         }
+    }
+
+    /**
+     * The RTSP player gave up (stream never started or was refused). Close the
+     * overlay, release the cam's playback mode and tell the user — otherwise
+     * they are left on an endless spinner.
+     */
+    fun onPlaybackStreamFailed() {
+        if (_playbackUri.value == null) return
+        Log.e(TAG, "onPlaybackStreamFailed: RTSP player could not start")
+        clearPlaybackUri()
+        viewModelScope.launch { _userMessages.emit(MediaUserMessage.PlaybackFailed) }
     }
 
     /** Clears [playbackUri] and tells the camera to stop file playback. */

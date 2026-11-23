@@ -44,6 +44,8 @@ class MjpegRtspPlayer(
         private const val RTP_HEADER_SIZE = 12
         private const val JPEG_HEADER_SIZE = 8
         private const val UDP_BUFFER_SIZE = 65536
+        private const val MAX_ATTEMPTS = 3
+        private const val RETRY_DELAY_MS = 1_500L
 
         // ── Standard JPEG tables (RFC 2435 / JPEG spec Annex K) ───────────────
 
@@ -164,19 +166,44 @@ class MjpegRtspPlayer(
      */
     var onError: ((String) -> Unit)? = null
 
+    @Volatile private var firstFrameSeen = false
+
     fun start(url: String) {
         running = true
+        firstFrameSeen = false
         receiveThread = thread(name = "MjpegRtsp") {
-            try {
-                runPlayer(url)
-            } catch (e: Exception) {
-                if (running) {
-                    val msg = e.message ?: e.javaClass.simpleName
-                    Log.e(TAG, "Player error: $msg")
-                    try { onError?.invoke(msg) } catch (_: Throwable) {}
+            // The cam's RTSP server is re-initialised by RestartStreaming right
+            // before we connect and can take a few seconds to come back, so a
+            // refused/timed-out first attempt is common and harmless. Retry a
+            // couple of times before telling the user it failed.
+            var lastError: String? = null
+            for (attempt in 1..MAX_ATTEMPTS) {
+                if (!running) return@thread
+                try {
+                    runPlayer(url)
+                    lastError = if (firstFrameSeen) null else "no video frames received"
+                } catch (e: Exception) {
+                    lastError = e.message ?: e.javaClass.simpleName
+                    Log.e(TAG, "Player error (attempt $attempt/$MAX_ATTEMPTS): $lastError")
+                }
+                closeSockets()
+                // Stream played and then ended/dropped, or user left: no retry.
+                if (firstFrameSeen || !running || lastError == null) break
+                if (attempt < MAX_ATTEMPTS) {
+                    try { Thread.sleep(RETRY_DELAY_MS) } catch (_: InterruptedException) { return@thread }
+                    cseq = 0
+                    sessionId = null
                 }
             }
+            if (running && !firstFrameSeen && lastError != null) {
+                try { onError?.invoke(lastError) } catch (_: Throwable) {}
+            }
         }
+    }
+
+    private fun closeSockets() {
+        try { rtspSocket?.close() } catch (_: Exception) {}
+        try { udpSocket?.close() } catch (_: Exception) {}
     }
 
     fun stop() {
@@ -212,6 +239,7 @@ class MjpegRtspPlayer(
         // RTSP DESCRIBE
         sendRtsp(writer, "DESCRIBE", url, "Accept: application/sdp")
         val describeResp = readRtspResponse(reader)
+        requireOk("DESCRIBE", describeResp)
         Log.d(TAG, "DESCRIBE SDP:\n$describeResp")
 
         // Parse video control URL from SDP; fix 0.0.0.0 → actual camera host
@@ -231,13 +259,14 @@ class MjpegRtspPlayer(
             "Transport: RTP/AVP/UDP;unicast;client_port=$clientPort-${clientPort + 1}")
         val setupResp = readRtspResponse(reader)
         Log.d(TAG, "SETUP response:\n$setupResp")
+        requireOk("SETUP", setupResp)
         sessionId = parseSession(setupResp)
         Log.d(TAG, "Session: $sessionId")
 
         // RTSP PLAY
         val sessionHeader = sessionId?.let { "Session: $it" }
         sendRtsp(writer, "PLAY", url, "Range: npt=0.000-\r\n$sessionHeader")
-        readRtspResponse(reader)
+        requireOk("PLAY", readRtspResponse(reader))
         Log.i(TAG, "PLAY sent — receiving RTP JPEG frames")
 
         // Receive and render MJPEG frames
@@ -253,6 +282,15 @@ class MjpegRtspPlayer(
     }
 
     // ── RTSP helpers ───────────────────────────────────────────────────────
+
+    /** Throws unless [response] starts with an RTSP 2xx status line. */
+    private fun requireOk(method: String, response: String) {
+        val status = response.lineSequence().firstOrNull()?.trim().orEmpty()
+        val code = status.split(' ').getOrNull(1)?.toIntOrNull()
+        if (code == null || code !in 200..299) {
+            throw java.io.IOException("RTSP $method failed: ${status.ifEmpty { "no response" }}")
+        }
+    }
 
     private fun sendRtsp(writer: PrintWriter, method: String, url: String, extra: String?) {
         cseq++
@@ -488,6 +526,7 @@ class MjpegRtspPlayer(
                     renderFrame(fragments, paint, frameCount)
                     if (!firstFrameEmitted) {
                         firstFrameEmitted = true
+                        firstFrameSeen = true
                         onFirstFrame?.invoke()
                     }
                 }

@@ -76,6 +76,11 @@ class GeneralplusMediaRepository {
         deviceIp: String,
     ): Pair<List<MediaFile>, List<MediaFile>>? {
         Log.i(TAG, "fetchFiles: $deviceIp")
+        // A Live→Media switch while enterLive is still authenticating lets
+        // exitLive run first, so enterLive then parks a held live socket that
+        // nobody releases. The cam serves one control session at a time —
+        // drop any such leftover before opening the listing session.
+        GeneralplusSession.releaseHeldSession()
 
         return GeneralplusSession.withSession { send, sendPacket, receive ->
 

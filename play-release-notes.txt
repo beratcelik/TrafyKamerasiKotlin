@@ -1,6 +1,6 @@
 <tr-TR>
-Trafy Dos'ta park modu ayarları (hızlandırılmış kayıt süresi ve darbe hassasiyeti) ile düşük voltaj koruması artık kaydediliyor; önceki sürümde bu ayarlar "işlem başarısız" hatası veriyordu. Park modu ayarlarına, yalnızca sigorta kutusu bağlantısında çalıştıklarını belirten açıklamalar eklendi.
+Trafy Uno'da bir kayıt açılamadığında artık sonsuz yükleme ekranında beklemek yerine "Video oynatılamadı" uyarısı gösteriliyor ve kamera kayda geri alınıyor. Kayıtların açılması daha güvenilir hâle getirildi. Kayıtlar hâlâ açılmıyor ve küçük resimler görünmüyorsa SD kartı Ayarlar'dan biçimlendirmeniz önerilir.
 </tr-TR>
 <en-US>
-On the Trafy Dos, parking-mode settings (time-lapse duration and impact sensitivity) and low-voltage protection now save; the previous version reported "operation failed" for these. Parking-mode settings now explain that they only work when the camera is hardwired to the fuse box.
+On the Trafy Uno, a recording that cannot be opened now shows a "Video playback failed" message instead of an endless loading screen, and the camera is put back into recording. Opening recordings is more reliable. If recordings still won't open and thumbnails are missing, format the SD card from Settings.
 </en-US>

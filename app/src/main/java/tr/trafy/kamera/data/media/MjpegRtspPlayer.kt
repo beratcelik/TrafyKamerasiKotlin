@@ -404,7 +404,9 @@ class MjpegRtspPlayer(
                 }
                 continue
             } catch (e: Exception) {
-                Log.e(TAG, "UDP receive error: ${e.message}")
+                // stop() closes the socket to unblock receive(), which throws
+                // EBADF / "Socket closed" — the normal way out, not an error.
+                if (running) Log.e(TAG, "UDP receive error: ${e.message}")
                 break
             }
 

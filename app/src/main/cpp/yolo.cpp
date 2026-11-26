@@ -145,6 +145,7 @@ bool YoloDetector::load(AAssetManager* mgr,
     target_size_ = target_size;
     debug_input_logged_ = false;
     debug_shape_logged_ = false;
+    output_blob_.clear();
 
     if (use_gpu) {
         ncnn::create_gpu_instance();
@@ -257,12 +258,24 @@ int YoloDetector::detect(const unsigned char*   rgba,
     }
 
     ncnn::Mat out_blob;
-    if (ex.extract("output0", out_blob) != 0) {
-        // Some ultralytics exports name the output differently — try a couple
-        // of common aliases before giving up.
-        if (ex.extract("output", out_blob) != 0 &&
-            ex.extract("out0",   out_blob) != 0) {
-            last_error_ = "could not extract output blob (tried output0/output/out0)";
+    if (!output_blob_.empty()) {
+        if (ex.extract(output_blob_.c_str(), out_blob) != 0) {
+            last_error_ = "could not extract output blob \"" + output_blob_ + "\"";
+            return 0;
+        }
+    } else {
+        // Ultralytics exports name the output differently across versions
+        // (our bundled models use "out0", matching the "in0" input). Probe
+        // once, then reuse the name that worked — each miss logs warnings.
+        for (const char* name : {"out0", "output0", "output"}) {
+            if (ex.extract(name, out_blob) == 0) {
+                output_blob_ = name;
+                LOGI("[%s] output blob: %s", debug_tag_.c_str(), name);
+                break;
+            }
+        }
+        if (output_blob_.empty()) {
+            last_error_ = "could not extract output blob (tried out0/output0/output)";
             return 0;
         }
     }

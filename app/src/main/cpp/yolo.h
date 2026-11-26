@@ -71,6 +71,10 @@ private:
     float       norm_val_[3]    = {1.0f / 255.0f, 1.0f / 255.0f, 1.0f / 255.0f};
     float       mean_val_[3]    = {0.0f, 0.0f, 0.0f};
     std::string last_error_;
+    // Output blob name that worked on the first inference after load(). Every
+    // failed ex.extract() makes ncnn log 4 warning lines; probing the aliases
+    // per frame flooded logcat (and the in-app report log tail, report #33).
+    std::string output_blob_;
     // Per-instance one-shot diagnostic flags — re-armed on each load() so the
     // user flipping Vulkan/CPU or swapping models gets a fresh set of logs.
     bool        debug_input_logged_ = false;

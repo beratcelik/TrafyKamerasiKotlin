@@ -1,6 +1,6 @@
 <tr-TR>
-Trafy Uno'da bir kayıt açılamadığında artık sonsuz yükleme ekranında beklemek yerine "Video oynatılamadı" uyarısı gösteriliyor ve kamera kayda geri alınıyor. Kayıtların açılması daha güvenilir hâle getirildi. Kayıtlar hâlâ açılmıyor ve küçük resimler görünmüyorsa SD kartı Ayarlar'dan biçimlendirmeniz önerilir.
+Trafy Uno'da bir kayıt açılamadığında artık sonsuz yükleme ekranında beklemek yerine "Video oynatılamadı" uyarısı gösteriliyor ve kayıtların açılması daha güvenilir hâle getirildi. Kayıtlar hâlâ açılmıyor ve küçük resimler görünmüyorsa SD kartı Ayarlar'dan biçimlendirmeniz önerilir. Ayrıca hata raporları sorunları daha hızlı çözebilmemiz için iyileştirildi.
 </tr-TR>
 <en-US>
-On the Trafy Uno, a recording that cannot be opened now shows a "Video playback failed" message instead of an endless loading screen, and the camera is put back into recording. Opening recordings is more reliable. If recordings still won't open and thumbnails are missing, format the SD card from Settings.
+On the Trafy Uno, a recording that cannot be opened now shows a "Video playback failed" message instead of an endless loading screen, and opening recordings is more reliable. If recordings still won't open and thumbnails are missing, format the SD card from Settings. Bug reports have also been improved so we can fix problems faster.
 </en-US>

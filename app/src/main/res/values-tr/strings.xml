@@ -318,11 +318,11 @@
     <string name="eeasy_desc_screen_standby">Belirli bir süre işlem yapılmazsa ekran kapanır. Kayıt arka planda devam eder.</string>
     <string name="eeasy_desc_lowfps_rec">Saniyede çok az kare ile kayıt yaparak uzun süreli özet videolar oluşturur.</string>
     <string name="eeasy_desc_timelapse_rate">Hızlandırılmış kayıt için kare oranı.</string>
-    <string name="eeasy_desc_park_gsr_sensitivity">Park modunda darbe algılama duyarlılığı.</string>
-    <string name="eeasy_desc_park_record_time">Park modunda darbe veya hareket sonrası ne kadar kayıt yapılacağı.</string>
-    <string name="eeasy_desc_parking_monitor">Park sırasında kaydın sürekli mi yoksa hareket/darbe ile mi başlayacağı.</string>
+    <string name="eeasy_desc_park_gsr_sensitivity">Park halindeyken darbe algılama duyarlılığı. Park kaydı darbeyle başlıyorsa, sessiz bir yerde hiç darbe olmayan bir gecede kayıt olmaması normaldir.</string>
+    <string name="eeasy_desc_park_record_time">Kontak kapandıktan sonra park kaydının toplam kaç saat süreceği. Süre dolunca kamera park kaydını durdurur; geceyi kapsaması için 12 saat veya daha uzun bir süre seçin.</string>
+    <string name="eeasy_desc_parking_monitor">Açıkken kontak kapandıktan sonra kamera bir darbe veya sarsıntı algıladığında kayıt yapar. Kayıt yalnızca darbeyle başladığından, sessiz bir yerde hiç darbe olmayan bir gecede kayıt olmaması normaldir. Kapalıyken park halinde kayıt yapılmaz.</string>
     <string name="eeasy_desc_lowbat_protect">Akü voltajı seçilen eşiğin altına düşerse kamera kapanır; aracın aküsünü korur.</string>
-    <string name="eeasy_desc_bat_vol">Düşük pil korumasının devreye gireceği voltaj. 12 V akülerde 11.8 V önerilir.</string>
+    <string name="eeasy_desc_bat_vol">Düşük pil korumasının devreye gireceği voltaj. 12 V akülerde 11.8 V önerilir; daha yüksek bir değer, özellikle soğuk gecelerde, kameranın park sırasında erkenden kapanmasına yol açar.</string>
     <string name="eeasy_desc_voice_control">Sesli komutlarla kamerayı kontrol etmenizi sağlar (örn. \"take a picture\").</string>
     <string name="eeasy_desc_audio_change">Sesin nereden duyulacağı (hoparlör veya Bluetooth).</string>
     <string name="eeasy_desc_gps">Konum verisi video üzerine yazılır; hız ve rota oynatımda görüntülenebilir.</string>

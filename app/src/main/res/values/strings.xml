@@ -319,11 +319,11 @@
     <string name="eeasy_desc_screen_standby">Turns the screen off after this idle period. Recording continues in the background.</string>
     <string name="eeasy_desc_lowfps_rec">Records very few frames per second to produce long-duration summary videos.</string>
     <string name="eeasy_desc_timelapse_rate">Frame rate used for timelapse recording.</string>
-    <string name="eeasy_desc_park_gsr_sensitivity">Impact-detection sensitivity while in parking mode.</string>
-    <string name="eeasy_desc_park_record_time">How long to keep recording after a parked-car impact or motion event.</string>
-    <string name="eeasy_desc_parking_monitor">Whether parked recording is continuous or triggered by motion / impact.</string>
+    <string name="eeasy_desc_park_gsr_sensitivity">Impact-detection sensitivity while parked. If parking recording is triggered by impacts, a quiet night with no impacts leaves no recordings; that is normal.</string>
+    <string name="eeasy_desc_park_record_time">How many hours parking recording lasts after the ignition is switched off. When the time is up the camera stops parking recording; choose 12 hours or more to cover a night.</string>
+    <string name="eeasy_desc_parking_monitor">When on, the camera records after the ignition is off whenever it senses an impact or vibration. Because recording only starts on an impact, a quiet night with no impacts leaves no recordings; that is normal. When off, nothing is recorded while parked.</string>
     <string name="eeasy_desc_lowbat_protect">Cuts power to the camera when battery voltage drops below the chosen threshold; protects the car battery.</string>
-    <string name="eeasy_desc_bat_vol">Voltage threshold at which low-battery protection kicks in. 11.8 V is recommended for 12 V batteries.</string>
+    <string name="eeasy_desc_bat_vol">Voltage at which low-battery protection kicks in. 11.8 V is recommended for 12 V batteries; a higher value makes the camera shut down early while parked, especially on cold nights.</string>
     <string name="eeasy_desc_voice_control">Lets you control the camera by voice (e.g. \"take a picture\").</string>
     <string name="eeasy_desc_audio_change">Where audio plays from (built-in speaker or Bluetooth).</string>
     <string name="eeasy_desc_gps">Embeds location data into recordings; speed and route can be displayed during playback.</string>

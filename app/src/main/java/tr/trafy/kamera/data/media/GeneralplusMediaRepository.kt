@@ -69,12 +69,13 @@ class GeneralplusMediaRepository {
     /**
      * Fetches all media files and caches their thumbnails into [thumbCacheDir].
      * Opens a single session that covers SetMode, GetFileCount, GetNameList, and all thumbnails.
-     * Returns (videos, photos) on success, or null if the session fails.
+     * Returns [GpFetchResult.Files] on success, [GpFetchResult.NoReadableFiles]
+     * when the cam rejects GetFileCount, or null if the session fails.
      */
     suspend fun fetchFiles(
         thumbCacheDir: File,
         deviceIp: String,
-    ): Pair<List<MediaFile>, List<MediaFile>>? {
+    ): GpFetchResult? {
         Log.i(TAG, "fetchFiles: $deviceIp")
         // A Live→Media switch while enterLive is still authenticating lets
         // exitLive run first, so enterLive then parks a held live socket that
@@ -92,14 +93,24 @@ class GeneralplusMediaRepository {
             // 2. GetFileCount
             send(GeneralplusProtocol.MODE_PLAYBACK, GeneralplusProtocol.CMD_PLAYBACK_GET_COUNT)
             val countResp = receive(GeneralplusProtocol.CMD_PLAYBACK_GET_COUNT)
-            if (countResp == null || countResp.data.size < 2) {
-                Log.e(TAG, "GetFileCount failed")
+            if (countResp == null) {
+                // The cam NAKs GetFileCount when the card holds no readable
+                // recording: either it is empty (just formatted / first clip
+                // not closed yet) or the cam can't read it — the SD fault of
+                // reports #32/#37, where recording also starts and dies within
+                // seconds. Distinct from a dropped session, so the screen can
+                // say what to do instead of a bare "couldn't load".
+                Log.e(TAG, "GetFileCount NAK — no readable recordings on the card")
+                return@withSession GpFetchResult.NoReadableFiles
+            }
+            if (countResp.data.size < 2) {
+                Log.e(TAG, "GetFileCount failed: short response")
                 return@withSession null
             }
             val fileCount = ByteBuffer.wrap(countResp.data, 0, 2)
                 .order(ByteOrder.LITTLE_ENDIAN).short.toInt() and 0xFFFF
             Log.i(TAG, "GetFileCount: $fileCount files")
-            if (fileCount == 0) return@withSession Pair(emptyList(), emptyList())
+            if (fileCount == 0) return@withSession GpFetchResult.Files(emptyList(), emptyList())
 
             // 3. GetNameList — paginate until all `fileCount` files are collected.
             //    Wire format reverse-engineered from libviigoplus.so
@@ -228,8 +239,15 @@ class GeneralplusMediaRepository {
                 }
 
             Log.i(TAG, "fetchFiles complete: ${videos.size} videos, ${photos.size} photos")
-            Pair(videos, photos)
+            GpFetchResult.Files(videos, photos)
         }
+    }
+
+    /** Outcome of [fetchFiles] when the session itself worked. */
+    sealed interface GpFetchResult {
+        data class Files(val videos: List<MediaFile>, val photos: List<MediaFile>) : GpFetchResult
+        /** GetFileCount was NAKed: the card is empty or unreadable. */
+        data object NoReadableFiles : GpFetchResult
     }
 
     /**

@@ -76,6 +76,8 @@
     <string name="media_not_connected_body">Önce Ana Sayfa\'dan araç kameranıza bağlanın</string>
     <string name="media_loading">Medya dosyaları yükleniyor…</string>
     <string name="media_load_failed">Medya dosyaları yüklenemedi</string>
+    <string name="media_gp_no_readable_files_title">Kamerada okunabilir kayıt yok</string>
+    <string name="media_gp_no_readable_files_detail">Kamera yeni açıldıysa veya kart yeni biçimlendirildiyse ilk kayıt yaklaşık bir dakika sonra görünür; biraz bekleyip tekrar deneyin. Sorun sürüyorsa kamera hafıza kartını okuyamıyor ve kayıt yapamıyor olabilir: Ayarlar → SD Kartı Biçimlendir ile kartı biçimlendirin (karttaki her şey silinir). Yine düzelmezse kartı değiştirin.</string>
     <string name="media_empty_photos">Henüz fotoğraf çekilmedi</string>
     <string name="media_empty_videos">Henüz video kaydedilmedi</string>
     <string name="media_tab_front">Ön</string>
@@ -166,6 +168,9 @@
     <string name="more_shop_desc">Araç kameraları, SD kartlar ve aksesuarlar</string>
     <string name="more_community_title">Topluluk</string>
     <string name="more_community_desc">Instagram, Telegram ve WhatsApp</string>
+    <string name="more_guide_title">Kullanım Kılavuzu</string>
+    <string name="more_guide_desc">Kurulum, önerilen ayarlar ve sorun giderme</string>
+    <string name="more_guide_open_failed">Kılavuz açılamadı. trafy.tr/kullanim-kilavuzu adresini tarayıcıda açın.</string>
     <string name="more_feedback_title">Yardım &amp; Geri Bildirim</string>
     <string name="more_feedback_desc">Sorun bildirin veya öneri gönderin</string>
 

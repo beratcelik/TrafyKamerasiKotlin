@@ -225,6 +225,11 @@ fun MediaScreen(
             is MediaUiState.NotConnected -> NotConnectedMediaContent()
             is MediaUiState.Loading      -> LoadingMediaContent()
             is MediaUiState.Error        -> ErrorMediaContent(onRetry = { viewModel.reload() })
+            is MediaUiState.NoReadableFiles -> ErrorMediaContent(
+                onRetry = { viewModel.reload() },
+                message = stringResource(R.string.media_gp_no_readable_files_title),
+                detail  = stringResource(R.string.media_gp_no_readable_files_detail),
+            )
             is MediaUiState.Loaded -> {
                 // Tab layout depends on what footage is actually present:
                 //  • multi-cam (rear/inside present): per-camera tabs + Photos.
@@ -547,7 +552,11 @@ private fun LoadingMediaContent() {
 }
 
 @Composable
-private fun ErrorMediaContent(onRetry: () -> Unit) {
+private fun ErrorMediaContent(
+    onRetry: () -> Unit,
+    message: String = stringResource(R.string.media_load_failed),
+    detail: String? = null,
+) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -555,11 +564,19 @@ private fun ErrorMediaContent(onRetry: () -> Unit) {
             modifier            = Modifier.padding(horizontal = 32.dp)
         ) {
             Text(
-                text      = stringResource(R.string.media_load_failed),
+                text      = message,
                 style     = MaterialTheme.typography.bodyLarge,
                 color     = ColorTextPrimary,
                 textAlign = TextAlign.Center
             )
+            if (detail != null) {
+                Text(
+                    text      = detail,
+                    style     = MaterialTheme.typography.bodyMedium,
+                    color     = ColorTextSecondary,
+                    textAlign = TextAlign.Center
+                )
+            }
             Button(
                 onClick = onRetry,
                 shape   = RoundedCornerShape(12.dp),

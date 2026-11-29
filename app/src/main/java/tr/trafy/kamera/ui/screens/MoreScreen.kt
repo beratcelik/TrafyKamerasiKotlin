@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.SupportAgent
@@ -32,9 +33,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import tr.trafy.kamera.R
+import tr.trafy.kamera.data.settings.LastConnectedDevicePreferences
 import tr.trafy.kamera.ui.theme.ColorBackground
 import tr.trafy.kamera.ui.theme.ColorDivider
 import tr.trafy.kamera.ui.theme.ColorIconBgBlue
@@ -52,6 +59,7 @@ fun MoreScreen(
     onFeedbackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -97,6 +105,18 @@ fun MoreScreen(
                     modifier  = Modifier.padding(start = 68.dp)
                 )
                 MoreListItem(
+                    icon        = Icons.AutoMirrored.Filled.MenuBook,
+                    iconBgColor = ColorIconBgBlue,
+                    title       = stringResource(R.string.more_guide_title),
+                    description = stringResource(R.string.more_guide_desc),
+                    onClick     = { openUserGuide(context) }
+                )
+                HorizontalDivider(
+                    color     = ColorDivider,
+                    thickness = 0.5.dp,
+                    modifier  = Modifier.padding(start = 68.dp)
+                )
+                MoreListItem(
                     icon        = Icons.Filled.SupportAgent,
                     iconBgColor = ColorIconBgOrange,
                     title       = stringResource(R.string.more_feedback_title),
@@ -105,6 +125,29 @@ fun MoreScreen(
                 )
             }
         }
+    }
+}
+
+private const val GUIDE_URL = "https://trafy.tr/kullanim-kilavuzu/"
+
+/**
+ * Opens the web user guide (the page the in-box QR code points to) on the
+ * last connected camera's model, e.g. `?model=Trafy%20Uno`. The guide accepts
+ * the marketing name and falls back to its model picker for anything it
+ * doesn't know. The app used to have no link to the guide, while the guide
+ * sends users to the app (report #37: "the manual points to the app, the app
+ * points to the manual").
+ */
+private fun openUserGuide(context: Context) {
+    val url = LastConnectedDevicePreferences.modelName(context)
+        ?.let { Uri.parse(GUIDE_URL).buildUpon().appendQueryParameter("model", it).build() }
+        ?: Uri.parse(GUIDE_URL)
+    try {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    } catch (e: Exception) {
+        Toast.makeText(context, context.getString(R.string.more_guide_open_failed), Toast.LENGTH_SHORT).show()
     }
 }
 

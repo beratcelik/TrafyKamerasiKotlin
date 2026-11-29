@@ -76,6 +76,8 @@
     <string name="media_not_connected_body">Connect to your dashcam on the Home screen first</string>
     <string name="media_loading">Loading media files…</string>
     <string name="media_load_failed">Could not load media files</string>
+    <string name="media_gp_no_readable_files_title">No readable recordings on the camera</string>
+    <string name="media_gp_no_readable_files_detail">If the camera was just switched on or the card was just formatted, the first recording appears after about a minute; wait a little and try again. If it keeps happening, the camera may be unable to read its memory card and therefore cannot record: format the card in Settings → Format SD Card (everything on it is erased). If that doesn\'t help, replace the card.</string>
     <string name="media_empty_photos">No photos captured</string>
     <string name="media_empty_videos">No videos recorded</string>
     <string name="media_tab_front">Front</string>
@@ -166,6 +168,9 @@
     <string name="more_shop_desc">Dashcams, SD cards &amp; accessories</string>
     <string name="more_community_title">Community</string>
     <string name="more_community_desc">Instagram, Telegram &amp; WhatsApp</string>
+    <string name="more_guide_title">User Guide</string>
+    <string name="more_guide_desc">Setup, recommended settings and troubleshooting</string>
+    <string name="more_guide_open_failed">Couldn\'t open the guide. Visit trafy.tr/kullanim-kilavuzu in your browser.</string>
     <string name="more_feedback_title">Help &amp; Feedback</string>
     <string name="more_feedback_desc">Report a problem or send a suggestion</string>
 

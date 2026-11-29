@@ -54,6 +54,8 @@ sealed class MediaUiState {
         val sdInfo: AllwinnerSdInfo? = null,
     ) : MediaUiState()
     data object Error : MediaUiState()
+    /** Trafy Uno only: the cam reports no readable recording (empty or faulty SD card). */
+    data object NoReadableFiles : MediaUiState()
 }
 
 /** Transient user-facing message kinds. Resolved to localized strings in MediaScreen. */
@@ -197,8 +199,15 @@ class MediaViewModel(app: Application) : AndroidViewModel(app) {
                 val (videos, photos) = if (device.protocol == ChipsetProtocol.GENERALPLUS) {
                     // GeneralPlus: single session fetches both videos and photos
                     val thumbDir = File(getApplication<Application>().cacheDir, "gp_thumbs")
-                    gpRepo.fetchFiles(thumbDir, device.protocol.deviceIp)
-                        ?: throw Exception("Could not load media files")
+                    when (val r = gpRepo.fetchFiles(thumbDir, device.protocol.deviceIp)) {
+                        is GeneralplusMediaRepository.GpFetchResult.Files -> Pair(r.videos, r.photos)
+                        GeneralplusMediaRepository.GpFetchResult.NoReadableFiles -> {
+                            _uiState.value = MediaUiState.NoReadableFiles
+                            resumeRecordingAfterFailedLoad(device)
+                            return@launch
+                        }
+                        null -> throw Exception("Could not load media files")
+                    }
                 } else {
                     enterPlayback(device)
                     Pair(fetchVideos(device), fetchPhotos(device))
@@ -210,11 +219,28 @@ class MediaViewModel(app: Application) : AndroidViewModel(app) {
                 _uiState.value = MediaUiState.Loaded(videos, photos, sdInfo)
                 idleExited = false
                 scheduleIdleExit()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "load failed: ${e.message}")
                 _uiState.value = MediaUiState.Error
+                resumeRecordingAfterFailedLoad(device)
             }
         }
+    }
+
+    /**
+     * Listing put the cam in PLAYBACK mode (GP SetMode, HiDvr stopRecording,
+     * Easytech enterPlayback), which stops recording. The idle watchdog only
+     * restores RECORD from the Loaded state, so after a failed listing the cam
+     * stayed stopped for as long as the user sat on the Media tab — and every
+     * "Retry" stopped it again, so a freshly formatted Uno never closed its
+     * first clip (report #37). Hand the cam back to recording right away;
+     * Retry re-enters PLAYBACK through [load].
+     */
+    private suspend fun resumeRecordingAfterFailedLoad(device: DeviceInfo) {
+        runCatching { leavePlayback(device) }
+            .onFailure { Log.w(TAG, "resume recording after failed load: ${it.message}") }
     }
 
     fun reload() {

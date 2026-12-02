@@ -111,6 +111,13 @@ def call(token, method, url, payload=None, data=None, content_type="application/
         sys.exit(f"✗ {method} {url}\n  HTTP {e.code}: {e.read().decode(errors='replace')}")
 
 
+def version_name():
+    """versionName from app/build.gradle.kts — what this AAB was built with."""
+    with open(os.path.join(PROJECT_DIR, "app/build.gradle.kts")) as f:
+        m = re.search(r'versionName\s*=\s*"([^"]+)"', f.read())
+    return m.group(1) if m else "?"
+
+
 def parse_notes(path):
     text = open(path, encoding="utf-8").read()
     notes = [{"language": lang, "text": body.strip()}
@@ -128,6 +135,7 @@ def main():
     ap.add_argument("--status", default="draft", choices=["draft", "completed", "inProgress", "halted"])
     ap.add_argument("--rollout", type=float, help="userFraction for --status inProgress, e.g. 0.2")
     ap.add_argument("--notes", default=os.path.join(PROJECT_DIR, "play-release-notes.txt"))
+    ap.add_argument("--name", help='release name shown in Play Console (default: "<versionCode> (<versionName>)")')
     ap.add_argument("--dry-run", action="store_true", help="validate the edit, then delete it instead of committing")
     args = ap.parse_args()
 
@@ -153,14 +161,18 @@ def main():
     vc = bundle["versionCode"]
     print(f"✓ bundle versionCode={vc} sha256={bundle.get('sha256', '?')[:16]}…")
 
-    release = {"versionCodes": [str(vc)], "status": args.status}
+    # Without an explicit name Play keeps the name of the draft being replaced:
+    # vc30 (1.6.19) showed up in Console as "1.6.17". Name it like Play's own
+    # default, "<versionCode> (<versionName>)".
+    name = args.name or f"{vc} ({version_name()})"
+    release = {"versionCodes": [str(vc)], "status": args.status, "name": name}
     if notes:
         release["releaseNotes"] = notes
     if args.rollout:
         release["userFraction"] = args.rollout
     call(token, "PUT", f"{API}/edits/{edit_id}/tracks/{args.track}",
          {"track": args.track, "releases": [release]})
-    print(f"✓ track {args.track}: vc{vc} status={args.status}")
+    print(f"✓ track {args.track}: {name} status={args.status}")
 
     call(token, "POST", f"{API}/edits/{edit_id}:validate")
     if args.dry_run:

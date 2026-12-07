@@ -1,6 +1,6 @@
 <tr-TR>
-Trafy Uno'da kart boşsa veya okunamıyorsa Medya ekranı artık ne yapmanız gerektiğini söylüyor ve kayıt listesi açılamasa bile kamera kayda devam ediyor. Açılamayan bir kayıt için sonsuz yükleme yerine "Video oynatılamadı" uyarısı çıkıyor. Trafy Dos'ta park modu ve düşük voltaj ayarları doğru kaydediliyor, park izleme ayarlarının açıklamaları netleştirildi. Diğer menüsüne Kullanım Kılavuzu eklendi ve hata raporları iyileştirildi.
+Trafy Dos ve Trafy Uno Pro'da "SD Kartı Formatla" artık kartı gerçekten biçimlendiriyor; önceki sürümler kartı silmeden "formatlama başladı" diyordu. Kamera kayıt yapmıyorsa Ana Sayfa artık nedenini ve ne yapmanız gerektiğini gösteriyor, kayıt durduysa uygulama kaydı yeniden başlatıyor. Medya ekranı, kamera listeyi geç verdiğinde kartı boş göstermek yerine yeniden deniyor.
 </tr-TR>
 <en-US>
-On the Trafy Uno, the Media screen now tells you what to do when the card is empty or unreadable, and the camera keeps recording even if the list can't be opened. A recording that can't be opened shows a "Video playback failed" message instead of an endless loading screen. Trafy Dos parking mode and low-voltage settings now save correctly, and the parking monitor settings are explained more clearly. A User Guide link was added to the More menu, and bug reports were improved.
+On the Trafy Dos and Trafy Uno Pro, "Format SD Card" now really formats the card; earlier versions said formatting had started without erasing anything. If the camera isn't recording, Home now tells you why and what to do, and the app restarts recording when it has stopped. The Media screen retries instead of showing an empty card when the camera is slow to answer.
 </en-US>

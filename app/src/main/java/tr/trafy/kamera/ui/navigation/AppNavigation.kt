@@ -194,6 +194,15 @@ fun AppNavigation() {
                             restoreState    = true
                         }
                     },
+                    onNavigateToSettings  = {
+                        navController.navigate(BottomNavItem.Settings.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState    = true
+                        }
+                    },
                     onNavigateToShop      = { navController.navigate(ROUTE_SHOP) },
                     onNavigateToCommunity = { navController.navigate(ROUTE_COMMUNITY) }
                 )

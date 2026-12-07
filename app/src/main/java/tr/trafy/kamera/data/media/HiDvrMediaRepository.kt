@@ -65,6 +65,9 @@ class HiDvrMediaRepository {
     // ── Recording control ──────────────────────────────────────────────────
 
     suspend fun stopRecording(deviceIp: String): Boolean {
+        // Tell the recording watch this pause is deliberate, so a check that's
+        // still polling doesn't report it as "the cam won't record".
+        HiDvrRecordingWatch.notePaused()
         val ok = DashcamHttpClient.probe("http://$deviceIp$CGI/workmodecmd.cgi?&-cmd=stop")
         Log.d(TAG, "stopRecording → $ok")
         return ok
@@ -75,6 +78,55 @@ class HiDvrMediaRepository {
         Log.d(TAG, "startRecording → $ok")
         return ok
     }
+
+    /**
+     * Whether the cam is writing clips right now: `running` from
+     * `getworkstate.cgi` (`var workmode="NORM_REC"; var running="true";
+     * var emrrecord="false";`). GoLook's preview polls the same field and
+     * starts recording when it reads false. Null when the cam doesn't answer
+     * or omits the field, so callers can't mistake "unknown" for "stopped".
+     */
+    suspend fun isRecording(deviceIp: String, clientIp: String): Boolean? {
+        val url = "http://$deviceIp$CGI/getworkstate.cgi?"
+        var body = DashcamHttpClient.get(url)
+        if (body?.contains(NOT_REGISTERED_TOKEN) == true) {
+            registerClient(deviceIp, clientIp)
+            body = DashcamHttpClient.get(url)
+        }
+        if (body == null) return null
+        Log.i(TAG, "workstate: ${body.replace('\n', ' ').trim().take(160)}")
+        return when (parseVarString(body, "running")?.trim()?.lowercase()) {
+            "true", "1"  -> true
+            "false", "0" -> false
+            else         -> null
+        }
+    }
+
+    /** SD card state as `getsdstatus.cgi` reports it. */
+    enum class SdCardState { OK, MISSING, ERROR }
+
+    data class SdCardStatus(val state: SdCardState, val totalMb: Long?, val freeMb: Long?)
+
+    /**
+     * SD card status from `getsdstatus.cgi`. The `sdstatus` values follow
+     * GoLook's HiDvrProtocol.getSdState: "1" = mounted, "0" = no card, and
+     * anything else (e.g. "4") = a card the cam can't use. Space comes back as
+     * "N MB" or a bare "N". Null when the cam doesn't answer or the firmware
+     * lacks the CGI.
+     */
+    suspend fun sdCardStatus(deviceIp: String): SdCardStatus? {
+        val body = DashcamHttpClient.get("http://$deviceIp$CGI/getsdstatus.cgi?") ?: return null
+        Log.i(TAG, "sdstatus: ${body.replace('\n', ' ').trim().take(160)}")
+        val state = when (parseVarString(body, "sdstatus")?.trim() ?: return null) {
+            "1"  -> SdCardState.OK
+            "0"  -> SdCardState.MISSING
+            else -> SdCardState.ERROR
+        }
+        return SdCardStatus(state, parseMb(body, "sdtotalspace"), parseMb(body, "sdfreespace"))
+    }
+
+    private fun parseMb(body: String, key: String): Long? =
+        parseVarString(body, key)?.replace("MB", "", ignoreCase = true)?.trim()?.toLongOrNull()
 
     suspend fun registerClient(deviceIp: String, clientIp: String): Boolean {
         val ok = DashcamHttpClient.probe(
@@ -146,7 +198,15 @@ class HiDvrMediaRepository {
         if (perDir.isNotEmpty() && perDir.all { it == null }) {
             throw java.io.IOException("No video directory answered the file-list request")
         }
-        return perDir.filterNotNull().flatten().sortedByDescending { it.name }
+        val files = perDir.filterNotNull().flatten()
+        // A dir that failed while the others came back empty means we don't
+        // know the card is empty. Right after a format the Uno Pro counted 1
+        // clip in norm but rejected the listing (-2222). Say "retry", not
+        // "Henüz video kaydedilmedi", which reads as "the cam isn't recording".
+        if (files.isEmpty() && perDir.any { it == null }) {
+            throw java.io.IOException("A video directory failed to list and the rest were empty")
+        }
+        return files.sortedByDescending { it.name }
     }
 
     /**
@@ -279,8 +339,20 @@ class HiDvrMediaRepository {
             kotlinx.coroutines.delay(600)
             listBody = DashcamHttpClient.get(listUrl)
         }
+        // The cam can also reject the listing itself with -2222 while the count
+        // went through (seen right after a format). Re-register and retry once.
+        if (listBody?.contains(NOT_REGISTERED_TOKEN) == true) {
+            Log.w(TAG, "getdirfilelist($sdDir) rejected (-2222) despite count=$count — re-registering and retrying")
+            registerClient(deviceIp, clientIp)
+            kotlinx.coroutines.delay(600)
+            listBody = DashcamHttpClient.get(listUrl)
+        }
         if (listBody == null) {
             Log.w(TAG, "getfilelist failed for $sdDir")
+            return null
+        }
+        if (listBody.contains(NOT_REGISTERED_TOKEN)) {
+            Log.w(TAG, "getdirfilelist($sdDir) still rejected after retry — giving up")
             return null
         }
         if (listBody.isBlank() && count > 0) {

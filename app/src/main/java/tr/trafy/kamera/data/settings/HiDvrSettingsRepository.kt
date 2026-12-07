@@ -3,12 +3,14 @@ package tr.trafy.kamera.data.settings
 import android.content.Context
 import android.util.Log
 import android.util.Xml
+import tr.trafy.kamera.data.media.HiDvrRecordingWatch
 import tr.trafy.kamera.data.model.SettingItem
 import tr.trafy.kamera.data.model.SettingOption
 import tr.trafy.kamera.data.network.DashcamHttpClient
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import org.xmlpull.v1.XmlPullParser
 import java.io.StringReader
 
@@ -29,6 +31,15 @@ class HiDvrSettingsRepository(private val context: Context) {
         private const val TAG     = "Trafy.SettingsRepo"
         private const val CGI     = "/cgi-bin/hisnet"
         private const val WORKMODE = "NORM_REC"
+
+        /** Settings key of the "Format SD Card" row (a key, not a CGI name). */
+        const val KEY_FORMAT = "format"
+
+        /**
+         * The firmware wants 8 s between `workmodecmd stop` and the format
+         * command (GoLook HiDvrProtocol.formatSdCard; PROTOCOL_REFERENCE §1.7).
+         */
+        private const val FORMAT_AFTER_STOP_MS = 8_000L
 
         /**
          * Keys that use the "cam" CGI path (requires &-workmode=).
@@ -62,7 +73,7 @@ class HiDvrSettingsRepository(private val context: Context) {
         /** Always-present action items for old-HiSilicon devices. */
         private val DEFAULT_ACTION_KEYS = listOf(
             "getwifi.cgi?",   // Wi-Fi dialog (intercepted in SettingsScreen)
-            "format",         // Destructive: format SD card
+            KEY_FORMAT,       // Destructive: format SD card (formatSdCard)
             "reset.cgi?",     // Destructive: factory reset
         )
 
@@ -200,6 +211,7 @@ class HiDvrSettingsRepository(private val context: Context) {
         val base = "http://$deviceIp$CGI"
 
         // Stop recording so the camera accepts the parameter change
+        HiDvrRecordingWatch.notePaused()
         val stopped = DashcamHttpClient.probe("$base/workmodecmd.cgi?&-cmd=stop")
         Log.d(TAG, "Stop recording → $stopped")
 
@@ -257,8 +269,38 @@ class HiDvrSettingsRepository(private val context: Context) {
         return supported
     }
 
+    enum class FormatResult { OK, REJECTED, NO_RESPONSE }
+
     /**
-     * Executes an action-type item (Format SD Card, Factory Reset, etc.).
+     * Formats the SD card the way GoLook does (HiDvrProtocol.formatSdCard):
+     * stop recording, wait 8 s, send `sdcommand.cgi?&-format`, then resume
+     * recording.
+     *
+     * Report #39: the "format" row used to go through [executeAction], which
+     * turned the key into `format.cgi?`. The firmware has no such CGI, so
+     * "SD Kartı Formatla" never formatted the card on a HiSilicon cam.
+     */
+    suspend fun formatSdCard(deviceIp: String): FormatResult {
+        val base = "http://$deviceIp$CGI"
+        HiDvrRecordingWatch.notePaused()
+        val stopped = DashcamHttpClient.probe("$base/workmodecmd.cgi?&-cmd=stop")
+        Log.i(TAG, "formatSdCard: stop recording → $stopped, waiting ${FORMAT_AFTER_STOP_MS / 1000} s")
+        delay(FORMAT_AFTER_STOP_MS)
+        val body = DashcamHttpClient.get("$base/sdcommand.cgi?&-format")
+        val result = when {
+            body == null        -> FormatResult.NO_RESPONSE
+            isCgiFailure(body)  -> FormatResult.REJECTED
+            else                -> FormatResult.OK
+        }
+        Log.i(TAG, "formatSdCard → $result (body=${body?.replace('\n', ' ')?.take(80)})")
+        val started = DashcamHttpClient.probe("$base/workmodecmd.cgi?&-cmd=start")
+        Log.i(TAG, "formatSdCard: start recording → $started")
+        return result
+    }
+
+    /**
+     * Executes an action-type item (Factory Reset, About, etc.). The format
+     * row has its own sequence: [formatSdCard].
      * Returns the raw CGI response body, or null on network failure.
      */
     suspend fun executeAction(deviceIp: String, key: String): String? {

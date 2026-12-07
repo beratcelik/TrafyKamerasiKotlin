@@ -180,6 +180,7 @@ fun SettingsScreen(
         actionFeedback?.let { feedback ->
             val message = when (feedback) {
                 SettingsActionFeedback.FormatOk    -> stringResource(R.string.settings_feedback_format_ok)
+                SettingsActionFeedback.FormatFailed -> stringResource(R.string.settings_feedback_format_failed)
                 SettingsActionFeedback.ResetOk     -> stringResource(R.string.settings_feedback_reset_ok)
                 SettingsActionFeedback.GenericOk   -> stringResource(R.string.settings_feedback_generic_ok)
                 SettingsActionFeedback.GenericFail -> stringResource(R.string.settings_feedback_generic_fail)

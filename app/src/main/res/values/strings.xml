@@ -26,6 +26,11 @@
     <!-- Home -->
     <string name="home_tagline">Your Journey, Protected</string>
     <string name="home_default_device_name">Dashcam</string>
+    <string name="home_rec_issue_title">The camera isn\'t recording</string>
+    <string name="home_rec_issue_no_card">The camera can\'t find a memory card. Switch the camera off, take the card out, put it back in and switch the camera on. If that doesn\'t help, try a different microSD card.</string>
+    <string name="home_rec_issue_card_error">The camera can\'t use its memory card. Format the card in the camera: Settings → Format SD Card (everything on it is erased). If that doesn\'t help, replace the card.</string>
+    <string name="home_rec_issue_not_recording">The app couldn\'t start recording. Format the card in the camera: Settings → Format SD Card (everything on it is erased), then restart the camera. If that doesn\'t help, replace the card.</string>
+    <string name="home_rec_issue_open_settings">Open Settings</string>
     <string name="home_shortcut_shop">Shop</string>
     <string name="home_shortcut_community">Community</string>
     <string name="home_shortcut_support">Support</string>
@@ -127,6 +132,7 @@
 
     <!-- Settings — action feedback -->
     <string name="settings_feedback_format_ok">SD card formatting started. Camera will be ready in a moment.</string>
+    <string name="settings_feedback_format_failed">The camera couldn\'t format the card. Switch the camera off, re-insert the card and try again. If it still fails, replace the card.</string>
     <string name="settings_feedback_reset_ok">Factory reset initiated. Camera will restart.</string>
     <string name="settings_feedback_generic_ok">Done.</string>
     <string name="settings_feedback_generic_fail">Action failed — check device connection.</string>

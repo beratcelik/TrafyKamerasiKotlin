@@ -26,6 +26,11 @@
     <!-- Ana sayfa -->
     <string name="home_tagline">Yolculuğunuz Güvende</string>
     <string name="home_default_device_name">Araç Kamerası</string>
+    <string name="home_rec_issue_title">Kamera kayıt yapmıyor</string>
+    <string name="home_rec_issue_no_card">Kamera hafıza kartını görmüyor. Kamerayı kapatın, kartı çıkarıp yeniden takın ve kamerayı açın. Düzelmezse başka bir microSD kart deneyin.</string>
+    <string name="home_rec_issue_card_error">Kamera hafıza kartını kullanamıyor. Kartı kamerada biçimlendirin: Ayarlar → SD Kartı Formatla (karttaki her şey silinir). Düzelmezse kartı değiştirin.</string>
+    <string name="home_rec_issue_not_recording">Uygulama kaydı başlatamadı. Kartı kamerada biçimlendirin: Ayarlar → SD Kartı Formatla (karttaki her şey silinir), ardından kamerayı yeniden başlatın. Düzelmezse kartı değiştirin.</string>
+    <string name="home_rec_issue_open_settings">Ayarlara Git</string>
     <string name="home_shortcut_shop">Mağaza</string>
     <string name="home_shortcut_community">Topluluk</string>
     <string name="home_shortcut_support">Destek</string>
@@ -127,6 +132,7 @@
 
     <!-- Ayarlar — işlem geri bildirimi -->
     <string name="settings_feedback_format_ok">SD kart formatlama başladı. Kamera birazdan hazır olacak.</string>
+    <string name="settings_feedback_format_failed">Kamera kartı biçimlendiremedi. Kamerayı kapatıp kartı yeniden takın ve tekrar deneyin. Yine olmazsa kartı değiştirin.</string>
     <string name="settings_feedback_reset_ok">Fabrika ayarlarına sıfırlama başlatıldı. Kamera yeniden başlayacak.</string>
     <string name="settings_feedback_generic_ok">Tamamlandı.</string>
     <string name="settings_feedback_generic_fail">İşlem başarısız — cihaz bağlantısını kontrol edin.</string>

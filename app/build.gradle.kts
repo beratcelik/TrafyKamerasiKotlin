@@ -79,6 +79,11 @@ android {
         compose = true
         buildConfig = true
     }
+    // JVM unit tests run cam-protocol code that logs through android.util.Log;
+    // return defaults instead of throwing "Method ... not mocked".
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
     androidResources {
         localeFilters += listOf("en", "tr")
         // NCNN loads .param + .bin via mmap; compressing them blocks mmap and slows load.

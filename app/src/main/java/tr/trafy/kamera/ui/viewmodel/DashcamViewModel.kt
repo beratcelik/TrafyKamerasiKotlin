@@ -9,6 +9,8 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import tr.trafy.kamera.data.handshake.DashcamHandshakeManager
 import tr.trafy.kamera.data.media.EeasytechCleanupLock
+import tr.trafy.kamera.data.media.HiDvrRecordingWatch
+import tr.trafy.kamera.data.media.RecordingIssue
 import tr.trafy.kamera.data.model.ChipsetProtocol
 import tr.trafy.kamera.data.model.DeviceInfo
 import tr.trafy.kamera.data.model.FailureReason
@@ -113,6 +115,9 @@ class DashcamViewModel(application: Application) : AndroidViewModel(application)
     /** True while [startDashcamWatch] keeps rescanning behind a "no dashcam found" error. */
     private val _searchingInBackground = MutableStateFlow(false)
     val searchingInBackground: StateFlow<Boolean> = _searchingInBackground.asStateFlow()
+
+    /** Why a connected HiSilicon cam isn't recording, or null. Shown on Home. */
+    val recordingIssue: StateFlow<RecordingIssue?> = HiDvrRecordingWatch.issue
 
     private var dashcamWatchJob: Job? = null
 
@@ -331,12 +336,24 @@ class DashcamViewModel(application: Application) : AndroidViewModel(application)
      * paused recording (Live preview's `enterrecorder`, etc.) can't leak a
      * permanently-paused cam.
      *
-     * Currently only meaningful for Easytech (Trafy Dos / Tres family) —
-     * HiSilicon and GeneralPlus expose their own resume paths that already
-     * fire on screen exit.
+     * Easytech gets a blind `rec=1`. HiSilicon gets [HiDvrRecordingWatch]:
+     * read the work state, start the cam if it's idle, and report why it
+     * still won't record ([recordingIssue]). GeneralPlus resumes on screen
+     * exit.
      */
     fun ensureRecording() {
         val device = (_uiState.value as? DashcamUiState.Connected)?.device ?: return
+        if (device.protocol == ChipsetProtocol.HI_DVR) {
+            // HiSilicon: check the cam is really recording and restart it if
+            // not (report #39). While Home shows a "not recording" notice,
+            // every Home visit checks again so the notice clears once fixed.
+            if (ensuredRecordingForCurrentSession && HiDvrRecordingWatch.issue.value == null) return
+            ensuredRecordingForCurrentSession = true
+            viewModelScope.launch {
+                HiDvrRecordingWatch.check(device.protocol.deviceIp, device.clientIp)
+            }
+            return
+        }
         if (device.protocol != ChipsetProtocol.EEASYTECH) return
         // One-shot per session: HomeScreen's LaunchedEffect re-fires on
         // every recomposition (including brief stack-pop passes during
@@ -366,6 +383,7 @@ class DashcamViewModel(application: Application) : AndroidViewModel(application)
     fun disconnect() {
         Log.i(TAG, "disconnect() called")
         ensuredRecordingForCurrentSession = false
+        HiDvrRecordingWatch.clear()
         stopDashcamWatch()
         stopEasytechKeepalive()
         stopMstarKeepalive()
@@ -692,6 +710,7 @@ class DashcamViewModel(application: Application) : AndroidViewModel(application)
         // New connection ahead — let ensureRecording fire one fresh rec=1
         // when the next handshake succeeds.
         ensuredRecordingForCurrentSession = false
+        HiDvrRecordingWatch.clear()
 
         val now = System.currentTimeMillis()
         autoReconnectTimestamps.removeAll { now - it > AUTO_RECONNECT_WINDOW_MS }

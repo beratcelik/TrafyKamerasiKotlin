@@ -50,6 +50,8 @@ sealed class SettingsUiState {
  */
 sealed class SettingsActionFeedback {
     data object FormatOk    : SettingsActionFeedback()
+    /** The cam answered the format command with an error (card it can't format). */
+    data object FormatFailed : SettingsActionFeedback()
     data object ResetOk     : SettingsActionFeedback()
     data object GenericOk   : SettingsActionFeedback()
     data object GenericFail : SettingsActionFeedback()
@@ -230,14 +232,33 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                         }
                     }
                 }
-                else -> {
+                else -> if (key == HiDvrSettingsRepository.KEY_FORMAT) {
+                    val ip = device.protocol.deviceIp
+                    val result = getHiDvrRepo().formatSdCard(ip)
+                    _uiState.update { SettingsUiState.Loaded(current) }
+                    _actionFeedback.update {
+                        when (result) {
+                            HiDvrSettingsRepository.FormatResult.OK          -> SettingsActionFeedback.FormatOk
+                            HiDvrSettingsRepository.FormatResult.REJECTED    -> SettingsActionFeedback.FormatFailed
+                            HiDvrSettingsRepository.FormatResult.NO_RESPONSE -> SettingsActionFeedback.GenericFail
+                        }
+                    }
+                    // Refresh Home's "not recording" notice: the card the cam
+                    // couldn't use may be fine now.
+                    if (result == HiDvrSettingsRepository.FormatResult.OK) {
+                        tr.trafy.kamera.data.media.HiDvrRecordingWatch.check(
+                            deviceIp       = ip,
+                            clientIp       = device.clientIp,
+                            verifyAttempts = tr.trafy.kamera.data.media.HiDvrRecordingWatch.VERIFY_ATTEMPTS_AFTER_FORMAT,
+                        )
+                    }
+                } else {
                     val result = getHiDvrRepo().executeAction(device.protocol.deviceIp, key)
                     _uiState.update { SettingsUiState.Loaded(current) }
                     _actionFeedback.update {
                         if (result != null) {
                             val trimmed = result.trim()
                             when {
-                                key == "format"               -> SettingsActionFeedback.FormatOk
                                 key == "reset.cgi?"           -> SettingsActionFeedback.ResetOk
                                 key == "getdeviceattr.cgi?"   ->
                                     SettingsActionFeedback.AboutCamera(formatAboutCamera(trimmed, device))

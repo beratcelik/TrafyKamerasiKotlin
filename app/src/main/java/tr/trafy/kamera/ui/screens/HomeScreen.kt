@@ -28,6 +28,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.font.FontWeight
+import tr.trafy.kamera.data.media.RecordingIssue
+import tr.trafy.kamera.ui.theme.ColorWarning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -53,6 +58,7 @@ import tr.trafy.kamera.ui.theme.ColorTextSecondary
 @Composable
 fun HomeScreen(
     onNavigateToLive: () -> Unit = {},
+    onNavigateToSettings: () -> Unit = {},
     onNavigateToShop: () -> Unit = {},
     onNavigateToCommunity: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -60,6 +66,7 @@ fun HomeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val searchingInBackground by viewModel.searchingInBackground.collectAsStateWithLifecycle()
+    val recordingIssue by viewModel.recordingIssue.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     // Permission launcher — triggered when ViewModel reaches WifiPermissionRequired state.
@@ -143,46 +150,52 @@ fun HomeScreen(
             )
         }
 
-        // Connection card
-        DashcamConnectionCard(
-            isConnected       = isConnected,
-            isConnecting      = isConnecting,
-            isScanning        = isScanning,
-            availableNetworks = availableNets,
-            onNetworkSelected = viewModel::selectWifi,
-            deviceName        = deviceName,
-            errorReason       = errorReason,
-            searchingInBackground = searchingInBackground,
-            onConnectClick    = viewModel::connect,
-            onLiveViewClick   = onNavigateToLive,
-            onDisconnect      = viewModel::disconnect,
-            onOpenWifiPanel   = {
-                openSettings(
-                    Intent(
-                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                            Settings.Panel.ACTION_WIFI
-                        } else {
-                            Settings.ACTION_WIFI_SETTINGS
-                        }
+        // Connection card, plus the "cam isn't recording" notice under it
+        Column(modifier = Modifier.fillMaxWidth()) {
+            DashcamConnectionCard(
+                isConnected       = isConnected,
+                isConnecting      = isConnecting,
+                isScanning        = isScanning,
+                availableNetworks = availableNets,
+                onNetworkSelected = viewModel::selectWifi,
+                deviceName        = deviceName,
+                errorReason       = errorReason,
+                searchingInBackground = searchingInBackground,
+                onConnectClick    = viewModel::connect,
+                onLiveViewClick   = onNavigateToLive,
+                onDisconnect      = viewModel::disconnect,
+                onOpenWifiPanel   = {
+                    openSettings(
+                        Intent(
+                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                                Settings.Panel.ACTION_WIFI
+                            } else {
+                                Settings.ACTION_WIFI_SETTINGS
+                            }
+                        )
                     )
-                )
-            },
-            onOpenLocationSettings = {
-                openSettings(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-            },
-            onOpenAppSettings = {
-                openSettings(
-                    Intent(
-                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.fromParts("package", context.packageName, null),
+                },
+                onOpenLocationSettings = {
+                    openSettings(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                },
+                onOpenAppSettings = {
+                    openSettings(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", context.packageName, null),
+                        )
                     )
-                )
-            },
-            onOpenWifiSettings = {
-                openSettings(Intent(Settings.ACTION_WIFI_SETTINGS))
-            },
-            modifier          = Modifier.padding(vertical = 8.dp)
-        )
+                },
+                onOpenWifiSettings = {
+                    openSettings(Intent(Settings.ACTION_WIFI_SETTINGS))
+                },
+                modifier          = Modifier.padding(vertical = 8.dp)
+            )
+            val issue = recordingIssue
+            if (isConnected && issue != null) {
+                RecordingIssueCard(issue = issue, onOpenSettings = onNavigateToSettings)
+            }
+        }
 
         // Shortcut row
         HomeShortcutRow(
@@ -207,6 +220,61 @@ fun HomeScreen(
                 }
             }
         )
+    }
+}
+
+/**
+ * Shown under the connection card when a connected HiSilicon cam isn't
+ * recording and the app couldn't start it (report #39). Says why and what to
+ * do; formatting happens in Settings, so that case gets a button there.
+ */
+@Composable
+private fun RecordingIssueCard(issue: RecordingIssue, onOpenSettings: () -> Unit) {
+    val detail = when (issue) {
+        RecordingIssue.NO_SD_CARD    -> R.string.home_rec_issue_no_card
+        RecordingIssue.SD_CARD_ERROR -> R.string.home_rec_issue_card_error
+        RecordingIssue.NOT_RECORDING -> R.string.home_rec_issue_not_recording
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+            .background(ColorSurface, RoundedCornerShape(16.dp))
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            verticalAlignment     = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector        = Icons.Filled.Warning,
+                contentDescription = null,
+                tint               = ColorWarning,
+                modifier           = Modifier.size(20.dp),
+            )
+            Text(
+                text       = stringResource(R.string.home_rec_issue_title),
+                style      = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color      = ColorTextPrimary,
+            )
+        }
+        Text(
+            text  = stringResource(detail),
+            style = MaterialTheme.typography.bodySmall,
+            color = ColorTextSecondary,
+        )
+        if (issue != RecordingIssue.NO_SD_CARD) {
+            TextButton(onClick = onOpenSettings, modifier = Modifier.align(Alignment.End)) {
+                Text(
+                    text  = stringResource(R.string.home_rec_issue_open_settings),
+                    color = ColorPrimary,
+                )
+            }
+        } else {
+            Spacer(modifier = Modifier.height(8.dp))
+        }
     }
 }
 

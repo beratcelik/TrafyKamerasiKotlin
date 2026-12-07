@@ -12,6 +12,7 @@ val ColorNavBar          = Color(0xFF111111)
 val ColorPrimary     = Color(0xFF0A84FF)
 val ColorSuccess     = Color(0xFF30D158)
 val ColorDestructive = Color(0xFFFF453A)
+val ColorWarning     = Color(0xFFFF9F0A)
 
 // Text
 val ColorTextPrimary   = Color(0xFFFFFFFF)

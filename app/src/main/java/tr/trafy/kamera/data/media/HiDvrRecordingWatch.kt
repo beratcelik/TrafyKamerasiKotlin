@@ -76,10 +76,13 @@ object HiDvrRecordingWatch {
         interrupted: () -> Boolean,
     ): RecordingIssue? {
         val repo = HiDvrMediaRepository()
-        val running = repo.isRecording(ip, clientIp)
-        if (running == true) return null
+        // Card first: with its card pulled, the Trafy Dos (HiCV610 fw
+        // 1.0.1.3) still answers running="true", so the work state alone
+        // would hide a missing card. The Uno Pro (G3518) answers false.
         val sd = repo.sdCardStatus(ip)
         if (sd?.state == HiDvrMediaRepository.SdCardState.MISSING) return RecordingIssue.NO_SD_CARD
+        val running = repo.isRecording(ip, clientIp)
+        if (running == true) return null
         // Firmware without getworkstate: say nothing rather than guess, and
         // don't send `start` to a cam that may already be recording.
         if (running == null) return null

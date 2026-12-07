@@ -122,6 +122,14 @@ class HiDvrRecordingWatchTest {
         assertEquals(0, cam.sent("start"))
     }
 
+    @Test fun `missing card is reported even when the cam claims to be recording`() {
+        // Trafy Dos (HiCV610 fw 1.0.1.3) with its card pulled: running="true".
+        cam.running = "true"
+        cam.sdstatus = "0"
+        assertEquals(RecordingIssue.NO_SD_CARD, check())
+        assertEquals(0, cam.sent("start"))
+    }
+
     @Test fun `firmware without getworkstate gets no start and no notice`() {
         cam.hasWorkstate = false
         assertNull(check())

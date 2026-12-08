@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import tr.trafy.kamera.ui.viewmodel.DashcamUiState
@@ -59,6 +60,8 @@ import tr.trafy.kamera.ui.theme.ColorTextSecondary
 fun HomeScreen(
     onNavigateToLive: () -> Unit = {},
     onNavigateToSettings: () -> Unit = {},
+    onNavigateToMyReports: () -> Unit = {},
+    reportStatusViewModel: tr.trafy.kamera.ui.viewmodel.ReportStatusViewModel? = null,
     onNavigateToShop: () -> Unit = {},
     onNavigateToCommunity: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -67,6 +70,23 @@ fun HomeScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val searchingInBackground by viewModel.searchingInBackground.collectAsStateWithLifecycle()
     val recordingIssue by viewModel.recordingIssue.collectAsStateWithLifecycle()
+    // "Your report was fixed": small top-right bell, opens the news dialog.
+    val reportNews by (reportStatusViewModel?.news ?: kotlinx.coroutines.flow.MutableStateFlow(emptyList()))
+        .collectAsStateWithLifecycle()
+    var showReportNews by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (showReportNews && reportNews.isNotEmpty()) {
+        ReportNewsDialog(
+            news      = reportNews,
+            onDismiss = {
+                reportStatusViewModel?.markSeen(reportNews.map { it.id })
+                showReportNews = false
+            },
+            onOpenAll = {
+                showReportNews = false
+                onNavigateToMyReports()
+            },
+        )
+    }
     val context = LocalContext.current
 
     // Permission launcher — triggered when ViewModel reaches WifiPermissionRequired state.
@@ -132,22 +152,31 @@ fun HomeScreen(
             .padding(top = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Header
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                text  = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.displayMedium,
-                color = ColorTextPrimary
-            )
-            Text(
-                text  = stringResource(R.string.home_tagline),
-                style = MaterialTheme.typography.bodyLarge,
-                color = ColorTextSecondary
-            )
+        // Header (+ report-news bell in the top-right corner when there is news)
+        Box(modifier = Modifier.fillMaxWidth()) {
+            if (reportNews.isNotEmpty()) {
+                ReportNewsBell(
+                    count    = reportNews.size,
+                    onClick  = { showReportNews = true },
+                    modifier = Modifier.align(Alignment.TopEnd),
+                )
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text  = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.displayMedium,
+                    color = ColorTextPrimary
+                )
+                Text(
+                    text  = stringResource(R.string.home_tagline),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = ColorTextSecondary
+                )
+            }
         }
 
         // Connection card, plus the "cam isn't recording" notice under it

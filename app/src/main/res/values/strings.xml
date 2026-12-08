@@ -208,6 +208,7 @@
     <string name="settings_crash_reporting_title">Crash reports</string>
     <string name="settings_crash_reporting_description">If the app crashes, an anonymous error report is sent to Trafy on the next launch. Never includes location data.</string>
     <string name="settings_report_problem">Report a Problem</string>
+    <string name="settings_report_status_check_dev">Report status check in 10 s (dev)</string>
     <string name="settings_force_crash">Force Crash (dev)</string>
 
     <!-- HiDVR device settings — prototype translations. Entries here take precedence
@@ -485,4 +486,31 @@
     <string name="gp_setting_value_515_0">English</string>
     <string name="gp_setting_value_515_1">Traditional Chinese</string>
     <string name="gp_setting_value_515_2">Simplified Chinese</string>
+    <!-- "Bildirdiğin sorun çözüldü" (report status) -->
+    <string name="settings_my_reports">My Reports</string>
+    <string name="my_reports_title">My Reports</string>
+    <string name="my_reports_empty">You haven\'t sent any reports from the app yet. Reports sent with earlier app versions don\'t appear here.</string>
+    <string name="my_reports_sent_fmt">%1$s · sent %2$s</string>
+    <string name="my_reports_new">New</string>
+    <string name="my_reports_status_received">Received</string>
+    <string name="my_reports_status_in_progress">Being looked into</string>
+    <string name="my_reports_status_duplicate">Being looked into together with a similar report</string>
+    <string name="my_reports_status_resolved">Fixed</string>
+    <string name="my_reports_status_coming">Fix coming in version %1$s</string>
+    <string name="my_reports_status_wont_fix">Reviewed</string>
+    <string name="report_news_bell">%1$d new notifications</string>
+    <string name="report_news_dialog_title">About your reports</string>
+    <string name="report_news_title_fixed">The problem you reported is fixed</string>
+    <string name="report_news_title_coming">The fix is coming in version %1$s</string>
+    <string name="report_news_title_message">About your report</string>
+    <string name="report_news_title_wont_fix">Your report has been reviewed</string>
+    <string name="report_news_update_button">Update on Play Store</string>
+    <string name="report_news_ok">OK</string>
+    <string name="report_news_all">All my reports</string>
+    <string name="report_notify_ask_title">Shall we let you know when it\'s fixed?</string>
+    <string name="report_notify_ask_body">We\'ll send a notification when your report is fixed or when we reply. You can also see it in the top-right corner of the app.</string>
+    <string name="report_notify_ask_yes">Yes, let me know</string>
+    <string name="report_notify_ask_no">No</string>
+    <string name="report_notification_channel">Replies to your reports</string>
+    <string name="report_notification_channel_desc">Lets you know when a problem you reported is fixed.</string>
 </resources>

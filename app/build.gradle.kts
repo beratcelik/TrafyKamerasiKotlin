@@ -135,6 +135,8 @@ afterEvaluate {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
+    // Daily "your report was fixed" check (ReportStatusWorker)
+    implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))

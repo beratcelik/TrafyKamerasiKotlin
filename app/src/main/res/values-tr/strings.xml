@@ -208,6 +208,7 @@
     <string name="settings_crash_reporting_title">Hata raporları</string>
     <string name="settings_crash_reporting_description">Uygulama çökerse bir sonraki açılışta Trafy\'ye anonim bir hata raporu gönderilir. Konum verisi asla içermez.</string>
     <string name="settings_report_problem">Sorun Bildir</string>
+    <string name="settings_report_status_check_dev">Bildirim kontrolü, 10 sn sonra (dev)</string>
     <string name="settings_force_crash">Çökme Testi (dev)</string>
 
     <!-- HiDVR cihaz ayarları — prototip çevirileri. Burada tanımlı anahtarlar
@@ -484,4 +485,31 @@
     <string name="gp_setting_value_515_0">İngilizce</string>
     <string name="gp_setting_value_515_1">Geleneksel Çince</string>
     <string name="gp_setting_value_515_2">Basit Çince</string>
+    <!-- "Bildirdiğin sorun çözüldü" (report status) -->
+    <string name="settings_my_reports">Geri Bildirimlerim</string>
+    <string name="my_reports_title">Geri Bildirimlerim</string>
+    <string name="my_reports_empty">Uygulamadan henüz bir bildirim göndermediniz. Uygulamanın önceki sürümleriyle gönderdikleriniz burada görünmez.</string>
+    <string name="my_reports_sent_fmt">%1$s · gönderildi: %2$s</string>
+    <string name="my_reports_new">Yeni</string>
+    <string name="my_reports_status_received">Alındı</string>
+    <string name="my_reports_status_in_progress">İnceleniyor</string>
+    <string name="my_reports_status_duplicate">Benzer bir bildirimle birlikte inceleniyor</string>
+    <string name="my_reports_status_resolved">Çözüldü</string>
+    <string name="my_reports_status_coming">Düzeltme %1$s sürümüyle geliyor</string>
+    <string name="my_reports_status_wont_fix">Değerlendirildi</string>
+    <string name="report_news_bell">%1$d yeni bildirim</string>
+    <string name="report_news_dialog_title">Bildirimleriniz hakkında</string>
+    <string name="report_news_title_fixed">Bildirdiğiniz sorun düzeltildi</string>
+    <string name="report_news_title_coming">Düzeltme %1$s sürümüyle geliyor</string>
+    <string name="report_news_title_message">Bildiriminiz hakkında</string>
+    <string name="report_news_title_wont_fix">Bildiriminiz değerlendirildi</string>
+    <string name="report_news_update_button">Play Store\'da güncelle</string>
+    <string name="report_news_ok">Tamam</string>
+    <string name="report_news_all">Tüm bildirimlerim</string>
+    <string name="report_notify_ask_title">Sorununuz çözülünce haber verelim mi?</string>
+    <string name="report_notify_ask_body">Bildiriminiz çözüldüğünde ya da size yanıt yazdığımızda telefonunuza bildirim gönderelim. Uygulamada sağ üst köşede de görebilirsiniz.</string>
+    <string name="report_notify_ask_yes">Evet, haber ver</string>
+    <string name="report_notify_ask_no">Hayır</string>
+    <string name="report_notification_channel">Bildirim yanıtları</string>
+    <string name="report_notification_channel_desc">Bildirdiğiniz bir sorun çözüldüğünde haber verir.</string>
 </resources>

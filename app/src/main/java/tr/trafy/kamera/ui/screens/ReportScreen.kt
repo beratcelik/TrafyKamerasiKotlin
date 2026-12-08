@@ -48,6 +48,11 @@ import tr.trafy.kamera.ui.theme.ColorTextSecondary
 import tr.trafy.kamera.ui.viewmodel.FeedbackType
 import tr.trafy.kamera.ui.viewmodel.ReportUiState
 import tr.trafy.kamera.ui.viewmodel.ReportViewModel
+import tr.trafy.kamera.ui.viewmodel.ReportStatusViewModel
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 
 /**
  * "Yardım & Geri Bildirim" — user-facing bug report / suggestion form.
@@ -60,8 +65,45 @@ fun ReportScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ReportViewModel = viewModel(),
+    statusViewModel: ReportStatusViewModel? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // After a report goes out: "tell me when it's fixed?" (Android 13+, asked once).
+    var askNotify by rememberSaveable { mutableStateOf(false) }
+    val notifyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+        askNotify = false
+        onBack()
+    }
+    val finishAfterSend: () -> Unit = {
+        viewModel.reset()
+        statusViewModel?.onReportSent()
+        if (statusViewModel?.shouldAskNotificationPermission() == true) {
+            statusViewModel.markNotificationPermissionAsked()
+            askNotify = true
+        } else {
+            onBack()
+        }
+    }
+    if (askNotify) {
+        AlertDialog(
+            onDismissRequest = { askNotify = false; onBack() },
+            containerColor   = ColorSurface,
+            title = { Text(stringResource(R.string.report_notify_ask_title), color = ColorTextPrimary) },
+            text  = { Text(stringResource(R.string.report_notify_ask_body), color = ColorTextSecondary) },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        notifyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else { askNotify = false; onBack() }
+                }) { Text(stringResource(R.string.report_notify_ask_yes), color = ColorPrimary) }
+            },
+            dismissButton = {
+                TextButton(onClick = { askNotify = false; onBack() }) {
+                    Text(stringResource(R.string.report_notify_ask_no), color = ColorTextSecondary)
+                }
+            },
+        )
+    }
 
     var selectedType by rememberSaveable { mutableStateOf(FeedbackType.Bug) }
     var description by rememberSaveable { mutableStateOf("") }
@@ -231,18 +273,12 @@ fun ReportScreen(
         ReportUiState.Sent -> ReportResultDialog(
             titleRes  = R.string.report_sent_title,
             bodyRes   = R.string.report_sent_body,
-            onDismiss = {
-                viewModel.reset()
-                onBack()
-            },
+            onDismiss = finishAfterSend,
         )
         ReportUiState.Queued -> ReportResultDialog(
             titleRes  = R.string.report_queued_title,
             bodyRes   = R.string.report_queued_body,
-            onDismiss = {
-                viewModel.reset()
-                onBack()
-            },
+            onDismiss = finishAfterSend,
         )
         ReportUiState.Error -> ReportResultDialog(
             titleRes  = R.string.report_error_title,

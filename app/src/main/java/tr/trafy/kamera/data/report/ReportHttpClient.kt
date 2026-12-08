@@ -33,6 +33,46 @@ object ReportHttpClient {
         data object NetworkError : Result()
     }
 
+    /**
+     * POST that also returns the response body: used by the report-status
+     * endpoints (`/reports/status`, `/reports/seen`). Same internet-network
+     * pinning as [post]. Returns null on network failure; callers treat any
+     * non-2xx as "try again next window".
+     */
+    suspend fun postForBody(context: Context, url: String, jsonBody: String): Pair<Int, String?>? =
+        withContext(Dispatchers.IO) {
+            try {
+                val net = TrafyInternetRouting.internetNetwork(context)
+                val connection = if (net != null) net.openConnection(URL(url))
+                                 else URL(url).openConnection()
+                val conn = (connection as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 10_000
+                    readTimeout    = 10_000
+                    doOutput       = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Accept", "application/json")
+                }
+                try {
+                    conn.outputStream.use { it.write(jsonBody.toByteArray(Charsets.UTF_8)) }
+                    val code = conn.responseCode
+                    val body = runCatching {
+                        (if (code in 200..299) conn.inputStream else conn.errorStream)
+                            ?.use { it.readBytes().toString(Charsets.UTF_8) }
+                    }.getOrNull()
+                    Log.i(TAG, "POST ${url.substringAfterLast('/')} → HTTP $code")
+                    code to body
+                } finally {
+                    conn.disconnect()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "POST ${url.substringAfterLast('/')} failed: ${e.message}")
+                null
+            }
+        }
+
     suspend fun post(context: Context, url: String, jsonBody: String): Result = withContext(Dispatchers.IO) {
         try {
             val net = TrafyInternetRouting.internetNetwork(context)

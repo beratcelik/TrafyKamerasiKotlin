@@ -92,6 +92,7 @@ fun SettingsScreen(
     onVideoAiProcessing: () -> Unit = {},
     onCheckUpdates: () -> Unit = {},
     onReportProblem: () -> Unit = {},
+    onMyReports: () -> Unit = {},
     appVersionName: String = "",
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = viewModel(),
@@ -129,6 +130,7 @@ fun SettingsScreen(
             is SettingsUiState.NotConnected -> NotConnectedContent(
                 onCheckUpdates      = onCheckUpdates,
                 onReportProblem     = onReportProblem,
+                onMyReports         = onMyReports,
                 onVisionDebug       = onVisionDebug,
                 onVisionDebugLive   = onVisionDebugLive,
                 onVideoAiProcessing = onVideoAiProcessing,
@@ -150,6 +152,7 @@ fun SettingsScreen(
                 onVideoAiProcessing = onVideoAiProcessing,
                 onCheckUpdates      = onCheckUpdates,
                 onReportProblem     = onReportProblem,
+                onMyReports         = onMyReports,
                 appVersionName      = appVersionName,
                 currentDevice       = device,
             )
@@ -167,6 +170,7 @@ fun SettingsScreen(
                 onVideoAiProcessing = onVideoAiProcessing,
                 onCheckUpdates      = onCheckUpdates,
                 onReportProblem     = onReportProblem,
+                onMyReports         = onMyReports,
                 appVersionName      = appVersionName,
                 currentDevice       = device,
             )
@@ -243,6 +247,7 @@ fun SettingsScreen(
 private fun NotConnectedContent(
     onCheckUpdates: () -> Unit,
     onReportProblem: () -> Unit,
+    onMyReports: () -> Unit,
     onVisionDebug: () -> Unit,
     onVisionDebugLive: () -> Unit,
     onVideoAiProcessing: () -> Unit,
@@ -300,6 +305,12 @@ private fun NotConnectedContent(
                     color = ColorPrimary,
                 )
             }
+            TextButton(onClick = onMyReports) {
+                Text(
+                    text  = stringResource(R.string.settings_my_reports),
+                    color = ColorPrimary,
+                )
+            }
             if (BuildConfig.DEBUG) {
                 TextButton(onClick = onVisionDebug) {
                     Text(
@@ -327,6 +338,16 @@ private fun NotConnectedContent(
                 TextButton(onClick = { throw RuntimeException("Force crash (debug test)") }) {
                     Text(
                         text  = stringResource(R.string.settings_force_crash),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ColorTextSecondary,
+                    )
+                }
+                // Report-status test hook: runs the daily "your report was fixed"
+                // check once in 10 s, so the notification can be tested in the background.
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                TextButton(onClick = { tr.trafy.kamera.data.report.ReportStatusWorker.runOnceForDebug(ctx) }) {
+                    Text(
+                        text  = stringResource(R.string.settings_report_status_check_dev),
                         style = MaterialTheme.typography.bodySmall,
                         color = ColorTextSecondary,
                     )
@@ -555,6 +576,7 @@ private fun SettingsList(
     onVideoAiProcessing: () -> Unit,
     onCheckUpdates: () -> Unit,
     onReportProblem: () -> Unit,
+    onMyReports: () -> Unit,
     appVersionName: String,
     currentDevice: tr.trafy.kamera.data.model.DeviceInfo? = null,
 ) {
@@ -604,6 +626,17 @@ private fun SettingsList(
                 ) {
                     Text(
                         text  = stringResource(R.string.settings_report_problem),
+                        color = ColorPrimary
+                    )
+                }
+            }
+            item {
+                TextButton(
+                    onClick  = onMyReports,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text  = stringResource(R.string.settings_my_reports),
                         color = ColorPrimary
                     )
                 }
@@ -665,6 +698,17 @@ private fun SettingsList(
                     ) {
                         Text(
                             text  = stringResource(R.string.settings_force_crash),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ColorTextSecondary
+                        )
+                    }
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    TextButton(
+                        onClick  = { tr.trafy.kamera.data.report.ReportStatusWorker.runOnceForDebug(ctx) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text  = stringResource(R.string.settings_report_status_check_dev),
                             style = MaterialTheme.typography.bodySmall,
                             color = ColorTextSecondary
                         )

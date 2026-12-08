@@ -64,6 +64,7 @@ import tr.trafy.kamera.ui.viewmodel.ReportViewModel
 private const val ROUTE_SHOP         = "shop"
 private const val ROUTE_COMMUNITY    = "community"
 private const val ROUTE_REPORT       = "report"
+private const val ROUTE_MY_REPORTS   = "my_reports"
 private const val ROUTE_RAW_SETTINGS = "raw_settings"
 private const val ROUTE_VISION_DEBUG      = "vision_debug"
 private const val ROUTE_VISION_DEBUG_LIVE = "vision_debug_live"
@@ -78,6 +79,7 @@ fun AppNavigation() {
     val mediaViewModel: MediaViewModel     = viewModel()
     val liveViewModel: LiveViewModel       = viewModel()
     val reportViewModel: ReportViewModel   = viewModel()
+    val reportStatusViewModel: tr.trafy.kamera.ui.viewmodel.ReportStatusViewModel = viewModel()
     val uiState by dashcamViewModel.uiState.collectAsStateWithLifecycle()
     val connectedDevice = (uiState as? DashcamUiState.Connected)?.device
     val connectedNetwork by dashcamViewModel.connectedNetwork.collectAsStateWithLifecycle()
@@ -87,6 +89,8 @@ fun AppNavigation() {
         // Uploads last session's queued reports (crashes, offline feedback).
         // No-op when the queue is empty; debounced inside the repository.
         reportViewModel.flushOnStartup()
+        // "Your report was fixed": ask the server (at most every 6 h).
+        reportStatusViewModel.refresh()
     }
 
     // Retry queued reports whenever the app returns to the foreground —
@@ -100,6 +104,7 @@ fun AppNavigation() {
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     reportViewModel.flushOnStartup()
+                    reportStatusViewModel.refresh()
                     dashcamViewModel.onAppResumed()
                 }
                 Lifecycle.Event.ON_STOP -> dashcamViewModel.onAppStopped()
@@ -111,6 +116,14 @@ fun AppNavigation() {
     }
 
     val navController = rememberNavController()
+    val openReportNews by tr.trafy.kamera.data.report.ReportNotifier.openRequested.collectAsStateWithLifecycle()
+    LaunchedEffect(openReportNews) {
+        if (openReportNews) {
+            tr.trafy.kamera.data.report.ReportNotifier.openRequested.value = false
+            reportStatusViewModel.refresh(force = true)
+            navController.navigate(ROUTE_MY_REPORTS) { launchSingleTop = true }
+        }
+    }
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     // Fullscreen video chrome: on the Live tab (always) and on the Media tab
@@ -203,6 +216,8 @@ fun AppNavigation() {
                             restoreState    = true
                         }
                     },
+                    onNavigateToMyReports = { navController.navigate(ROUTE_MY_REPORTS) },
+                    reportStatusViewModel = reportStatusViewModel,
                     onNavigateToShop      = { navController.navigate(ROUTE_SHOP) },
                     onNavigateToCommunity = { navController.navigate(ROUTE_COMMUNITY) }
                 )
@@ -222,6 +237,7 @@ fun AppNavigation() {
                     onVideoAiProcessing = { navController.navigate(ROUTE_VIDEO_AI) },
                     onCheckUpdates      = { context.openPlayStoreListing() },
                     onReportProblem     = { navController.navigate(ROUTE_REPORT) },
+                    onMyReports         = { navController.navigate(ROUTE_MY_REPORTS) },
                     appVersionName      = BuildConfig.VERSION_NAME,
                 )
             }
@@ -254,8 +270,15 @@ fun AppNavigation() {
                 // Activity-scoped ViewModel (not the NavBackStackEntry default)
                 // so it's the same instance flushOnStartup() ran on.
                 ReportScreen(
+                    onBack          = { navController.popBackStack() },
+                    viewModel       = reportViewModel,
+                    statusViewModel = reportStatusViewModel,
+                )
+            }
+            composable(ROUTE_MY_REPORTS) {
+                tr.trafy.kamera.ui.screens.MyReportsScreen(
                     onBack    = { navController.popBackStack() },
-                    viewModel = reportViewModel,
+                    viewModel = reportStatusViewModel,
                 )
             }
         }

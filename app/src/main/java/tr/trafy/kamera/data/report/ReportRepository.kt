@@ -50,7 +50,7 @@ class ReportRepository(private val context: Context) {
         data object Error : SubmitResult()
     }
 
-    private val reportsUrl: String
+    internal val reportsUrl: String
         get() {
             if (BuildConfig.DEBUG) {
                 debugReportsUrlOverride?.takeIf { it.isNotBlank() }?.let { return it }
@@ -78,7 +78,11 @@ class ReportRepository(private val context: Context) {
         val logs = if (includeDiagnostics) DiagnosticsCollector.captureLogcat() else null
         val payload = ReportPayload.feedback(context, reportType, description, contactEmail, logs, includeDiagnostics)
         when (ReportHttpClient.post(context, reportsUrl, payload.toString())) {
-            ReportHttpClient.Result.Accepted -> SubmitResult.Sent
+            ReportHttpClient.Result.Accepted -> {
+                // Remember it so the app can later show "your report was fixed".
+                ReportTracker.recordDelivered(context, payload)
+                SubmitResult.Sent
+            }
             ReportHttpClient.Result.PermanentReject -> {
                 Log.w(TAG, "submitFeedback: server rejected payload (not queued)")
                 SubmitResult.Error
@@ -117,9 +121,14 @@ class ReportRepository(private val context: Context) {
                     continue
                 }
                 when (ReportHttpClient.post(context, url, body)) {
-                    ReportHttpClient.Result.Accepted,
-                    ReportHttpClient.Result.PermanentReject -> {
+                    ReportHttpClient.Result.Accepted -> {
                         Log.i(TAG, "flushPending: delivered ${file.name}")
+                        runCatching { org.json.JSONObject(body) }.getOrNull()
+                            ?.let { ReportTracker.recordDelivered(context, it) }
+                        runCatching { file.delete() }
+                    }
+                    ReportHttpClient.Result.PermanentReject -> {
+                        Log.i(TAG, "flushPending: rejected ${file.name} (dropped)")
                         runCatching { file.delete() }
                     }
                     ReportHttpClient.Result.RateLimited,

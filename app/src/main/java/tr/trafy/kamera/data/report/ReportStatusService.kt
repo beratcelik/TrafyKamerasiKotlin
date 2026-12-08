@@ -7,11 +7,13 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -167,10 +169,12 @@ object ReportNotifier {
             context, 7301, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val nm = NotificationManagerCompat.from(context)
+        val logo = appLogo(context)
         for (r in fresh) {
             val body = r.message ?: r.title
             val n = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification_report)
+                .setLargeIcon(logo)
                 .setContentTitle(ReportNews.title(context, r))
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -191,6 +195,14 @@ object ReportNotifier {
             }
         }
         ReportTracker.markNotified(context, fresh.map { it.id })
+    }
+
+    /** The colour Trafy logo beside the text; the small icon can only be a white silhouette. */
+    private fun appLogo(context: Context): Bitmap? = try {
+        val px = context.resources.getDimensionPixelSize(android.R.dimen.notification_large_icon_width)
+        ContextCompat.getDrawable(context, R.mipmap.ic_launcher)?.toBitmap(px, px)
+    } catch (e: Exception) {
+        null
     }
 
     private fun ensureChannel(context: Context) {

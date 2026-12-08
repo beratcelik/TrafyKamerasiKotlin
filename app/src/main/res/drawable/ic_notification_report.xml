@@ -1,11 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Status-bar icon for report news (Material "notifications", white on transparent) -->
+<!-- Status-bar icon for report news: the Trafy logo (viewfinder corners, lens,
+     recording dot from ic_launcher_foreground) as a white silhouette, since
+     small notification icons are alpha-only. Strokes are thicker than the
+     launcher's so it still reads at 24dp. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.89,2 2,2zM18,16v-5c0,-3.07 -1.64,-5.64 -4.5,-6.32V4c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.63,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z" />
+    android:viewportWidth="80"
+    android:viewportHeight="80">
+
+    <group
+        android:translateX="-14"
+        android:translateY="-14">
+
+        <!-- Viewfinder corners -->
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="7"
+            android:strokeLineJoin="round"
+            android:pathData="M20,45.4 L20,31 Q20,20 31,20 L45.4,20 M62.6,20 L77,20 Q88,20 88,31 L88,45.4 M88,62.6 L88,77 Q88,88 77,88 L62.6,88 M45.4,88 L31,88 Q20,88 20,77 L20,62.6" />
+
+        <!-- Lens -->
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="7"
+            android:pathData="M54,38.4 A15.6,15.6 0 1,0 54,69.6 A15.6,15.6 0 1,0 54,38.4 Z" />
+
+        <!-- Recording dot -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M32.6,70.7 A4.8,4.8 0 1,0 32.6,80.3 A4.8,4.8 0 1,0 32.6,70.7 Z" />
+    </group>
 </vector>

@@ -90,6 +90,20 @@ class ReportTrackerTest {
         assertEquals("bulk-id-054", list.first().id)
     }
 
+    @Test fun `update is offered only once the fixing version is in the store`() {
+        ReportTracker.recordDelivered(ctx, payload("id-000005"))
+        fun at(available: Any?, at: String) = ReportTracker.applyServerStatus(ctx,
+            listOf(row("id-000005", "resolved", "Çözdük", "99.0", at).put("fixAvailable", available ?: JSONObject.NULL)), 5L).single()
+        var r = at(false, "2026-12-08T11:00:00Z")
+        assertTrue(ReportNews.isFixPending(r))
+        assertFalse(ReportNews.canUpdate(r))
+        r = at(null, "2026-12-08T11:01:00Z")
+        assertFalse(ReportNews.canUpdate(r))
+        r = at(true, "2026-12-08T12:00:00Z")
+        assertTrue(ReportNews.canUpdate(r))
+        assertTrue(r.hasNews)
+    }
+
     @Test fun `version comparison`() {
         assertTrue(ReportNews.compareVersions("1.6.21", "1.6.22") < 0)
         assertTrue(ReportNews.compareVersions("1.6.22", "1.6.22") == 0)

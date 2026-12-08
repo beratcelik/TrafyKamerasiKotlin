@@ -36,6 +36,8 @@ object ReportTracker {
         val duplicate: Boolean = false,
         val message: String? = null,
         val fixedInVersion: String? = null,
+        /** Server `fixAvailable`: is the fixing version live in the store? null = unknown. */
+        val fixAvailable: Boolean? = null,
         /** Server `updatedAt` (ISO-8601 UTC, compares as a string). */
         val updatedAt: String = "",
         /** `updatedAt` of the news the user has opened. */
@@ -54,6 +56,7 @@ object ReportTracker {
             .put("status", status).put("duplicate", duplicate)
             .put("message", message ?: JSONObject.NULL)
             .put("fixedInVersion", fixedInVersion ?: JSONObject.NULL)
+            .put("fixAvailable", fixAvailable ?: JSONObject.NULL)
             .put("updatedAt", updatedAt).put("seenUpdatedAt", seenUpdatedAt)
             .put("notifiedUpdatedAt", notifiedUpdatedAt).put("seenSynced", seenSynced)
 
@@ -67,6 +70,7 @@ object ReportTracker {
                 duplicate = o.optBoolean("duplicate", false),
                 message = o.optString("message").takeIf { !o.isNull("message") && it.isNotBlank() },
                 fixedInVersion = o.optString("fixedInVersion").takeIf { !o.isNull("fixedInVersion") && it.isNotBlank() },
+                fixAvailable = if (o.has("fixAvailable") && !o.isNull("fixAvailable")) o.optBoolean("fixAvailable") else null,
                 updatedAt = o.optString("updatedAt", ""),
                 seenUpdatedAt = o.optString("seenUpdatedAt", ""),
                 notifiedUpdatedAt = o.optString("notifiedUpdatedAt", ""),
@@ -133,6 +137,7 @@ object ReportTracker {
                     duplicate = o.optBoolean("duplicate", false),
                     message = o.optString("message").takeIf { !o.isNull("message") && it.isNotBlank() },
                     fixedInVersion = o.optString("fixedInVersion").takeIf { !o.isNull("fixedInVersion") && it.isNotBlank() },
+                    fixAvailable = if (o.has("fixAvailable") && !o.isNull("fixAvailable")) o.optBoolean("fixAvailable") else null,
                     updatedAt = o.optString("updatedAt", r.updatedAt),
                 )
             }

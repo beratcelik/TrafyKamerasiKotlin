@@ -102,7 +102,15 @@ object ReportNews {
         return r.status == "resolved" && compareVersions(BuildConfig.VERSION_NAME, fixed) < 0
     }
 
+    /**
+     * The fixing version is live in the store, so "update" can be offered.
+     * Before that (store review takes 1-2 days) the app says it's coming and
+     * that we'll tell the user; the server bumps the news when it goes live.
+     */
+    fun canUpdate(r: ReportTracker.Record): Boolean = isFixPending(r) && r.fixAvailable == true
+
     fun title(context: Context, r: ReportTracker.Record): String = when {
+        canUpdate(r)             -> context.getString(R.string.report_news_title_ready, r.fixedInVersion)
         isFixPending(r)          -> context.getString(R.string.report_news_title_coming, r.fixedInVersion)
         r.status == "resolved"   -> context.getString(R.string.report_news_title_fixed)
         r.status == "wont_fix"   -> context.getString(R.string.report_news_title_wont_fix)

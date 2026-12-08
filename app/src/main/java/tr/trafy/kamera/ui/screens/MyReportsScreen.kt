@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
@@ -107,7 +108,6 @@ fun MyReportsScreen(
 
 @Composable
 private fun ReportRow(r: ReportTracker.Record, isNew: Boolean) {
-    val context = LocalContext.current
     val (icon, statusText) = statusLine(r)
     Column(
         modifier = Modifier
@@ -141,18 +141,15 @@ private fun ReportRow(r: ReportTracker.Record, isNew: Boolean) {
         r.message?.let {
             Text(text = it, style = MaterialTheme.typography.bodyMedium, color = ColorTextSecondary)
         }
-        if (ReportNews.isFixPending(r)) {
-            TextButton(onClick = { openPlayStore(context) }) {
-                Text(stringResource(R.string.report_news_update_button), color = ColorPrimary)
-            }
-        }
+        FixActions(r)
     }
 }
 
 /** Status shown as icon + text (never colour alone). */
 @Composable
 private fun statusLine(r: ReportTracker.Record): Pair<ImageVector, String> = when {
-    ReportNews.isFixPending(r) -> Icons.Filled.SystemUpdate to stringResource(R.string.my_reports_status_coming, r.fixedInVersion ?: "")
+    ReportNews.canUpdate(r)    -> Icons.Filled.SystemUpdate to stringResource(R.string.my_reports_status_ready, r.fixedInVersion ?: "")
+    ReportNews.isFixPending(r) -> Icons.Filled.Schedule to stringResource(R.string.my_reports_status_coming, r.fixedInVersion ?: "")
     r.status == "resolved"     -> Icons.Filled.CheckCircle to stringResource(R.string.my_reports_status_resolved)
     r.status == "wont_fix"     -> Icons.Filled.Info to stringResource(R.string.my_reports_status_wont_fix)
     r.status == "in_progress" && r.duplicate -> Icons.Filled.Search to stringResource(R.string.my_reports_status_duplicate)
@@ -222,11 +219,7 @@ fun ReportNewsDialog(
                             Text("“${r.title}”", style = MaterialTheme.typography.bodySmall, color = ColorTextSecondary, maxLines = 2)
                         }
                         r.message?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = ColorTextPrimary) }
-                        if (ReportNews.isFixPending(r)) {
-                            TextButton(onClick = { openPlayStore(context) }) {
-                                Text(stringResource(R.string.report_news_update_button), color = ColorPrimary)
-                            }
-                        }
+                        FixActions(r)
                     }
                 }
             }
@@ -238,6 +231,25 @@ fun ReportNewsDialog(
             TextButton(onClick = onOpenAll) { Text(stringResource(R.string.report_news_all), color = ColorPrimary) }
         },
     )
+}
+
+/**
+ * Under a fixed report: "update" only once the fixing version is live in the
+ * store; until then, a line saying we'll tell the user when it is.
+ */
+@Composable
+private fun FixActions(r: ReportTracker.Record) {
+    val context = LocalContext.current
+    when {
+        ReportNews.canUpdate(r) -> TextButton(onClick = { openPlayStore(context) }) {
+            Text(stringResource(R.string.report_news_update_button), color = ColorPrimary)
+        }
+        ReportNews.isFixPending(r) -> Text(
+            text = stringResource(R.string.report_news_will_notify),
+            style = MaterialTheme.typography.bodySmall,
+            color = ColorTextSecondary,
+        )
+    }
 }
 
 fun openPlayStore(context: Context) {

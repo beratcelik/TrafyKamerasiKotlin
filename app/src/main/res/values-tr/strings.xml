@@ -512,4 +512,7 @@
     <string name="report_notify_ask_no">Hayır</string>
     <string name="report_notification_channel">Bildirim yanıtları</string>
     <string name="report_notification_channel_desc">Bildirdiğiniz bir sorun çözüldüğünde haber verir.</string>
+    <string name="report_news_title_ready">Düzeltme hazır: %1$s sürümüne güncelleyin</string>
+    <string name="report_news_will_notify">Güncelleme mağazaya gelince size haber vereceğiz.</string>
+    <string name="my_reports_status_ready">%1$s sürümünde düzeltildi · güncelleme hazır</string>
 </resources>

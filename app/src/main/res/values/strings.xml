@@ -513,4 +513,7 @@
     <string name="report_notify_ask_no">No</string>
     <string name="report_notification_channel">Replies to your reports</string>
     <string name="report_notification_channel_desc">Lets you know when a problem you reported is fixed.</string>
+    <string name="report_news_title_ready">The fix is ready: update to %1$s</string>
+    <string name="report_news_will_notify">We\'ll let you know when the update is in the store.</string>
+    <string name="my_reports_status_ready">Fixed in %1$s · update available</string>
 </resources>

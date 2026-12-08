@@ -1,6 +1,6 @@
 <tr-TR>
-Trafy Dos ve Trafy Uno Pro'da "SD Kartı Formatla" artık kartı gerçekten biçimlendiriyor; önceki sürümler kartı silmeden "formatlama başladı" diyordu. Kamera kayıt yapmıyorsa Ana Sayfa artık nedenini ve ne yapmanız gerektiğini gösteriyor, kayıt durduysa uygulama kaydı yeniden başlatıyor. Medya ekranı, kamera listeyi geç verdiğinde kartı boş göstermek yerine yeniden deniyor.
+Uygulamadan bildirdiğiniz sorunları artık takip edebilirsiniz: bir sorun düzeltildiğinde uygulama size bildirim gönderiyor ve Ana Sayfa'nın sağ üstünde bir zil simgesiyle haber veriyor. Gönderdiğiniz bildirimleri ve durumlarını Ayarlar'daki yeni "Geri Bildirimlerim" ekranında görebilirsiniz.
 </tr-TR>
 <en-US>
-On the Trafy Dos and Trafy Uno Pro, "Format SD Card" now really formats the card; earlier versions said formatting had started without erasing anything. If the camera isn't recording, Home now tells you why and what to do, and the app restarts recording when it has stopped. The Media screen retries instead of showing an empty card when the camera is slow to answer.
+You can now follow up on the problems you report from the app: when one is fixed, the app sends you a notification and shows a bell at the top right of Home. The reports you sent and their status are in the new "My Reports" screen in Settings.
 </en-US>

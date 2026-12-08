@@ -135,7 +135,14 @@ object ReportNews {
  */
 object ReportNotifier {
 
-    private const val CHANNEL_ID = "report_updates"
+    /**
+     * IMPORTANCE_HIGH so the news pops up as a banner. A channel's importance
+     * can't be raised after creation, hence a new id; the first channel
+     * ([OLD_CHANNEL_ID], IMPORTANCE_DEFAULT) only dropped into the shade and
+     * went unnoticed on MIUI.
+     */
+    private const val CHANNEL_ID = "report_news"
+    private const val OLD_CHANNEL_ID = "report_updates"
     const val EXTRA_OPEN_REPORT_NEWS = "tr.trafy.kamera.OPEN_REPORT_NEWS"
 
     /** Set by MainActivity when opened from a report notification; the nav graph opens "Geri bildirimlerim". */
@@ -169,10 +176,16 @@ object ReportNotifier {
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setContentIntent(pi)
                 .setAutoCancel(true)
-                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setWhen(System.currentTimeMillis())
                 .build()
+            val id = r.id.hashCode()
             try {
-                nm.notify(r.id.hashCode(), n)
+                // One notification per report. If an older one for the same report is
+                // still in the shade, notify() would only update it in place, silently
+                // and lower in the list; cancel first so the new answer arrives as new.
+                nm.cancel(id)
+                nm.notify(id, n)
             } catch (e: SecurityException) {
                 return
             }
@@ -183,12 +196,13 @@ object ReportNotifier {
     private fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        if (nm.getNotificationChannel(OLD_CHANNEL_ID) != null) nm.deleteNotificationChannel(OLD_CHANNEL_ID)
         if (nm.getNotificationChannel(CHANNEL_ID) != null) return
         nm.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,
                 context.getString(R.string.report_notification_channel),
-                NotificationManager.IMPORTANCE_DEFAULT,
+                NotificationManager.IMPORTANCE_HIGH,
             ).apply { description = context.getString(R.string.report_notification_channel_desc) }
         )
     }

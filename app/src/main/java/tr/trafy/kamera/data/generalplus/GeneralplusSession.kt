@@ -140,6 +140,17 @@ object GeneralplusSession {
      */
     private val sessionMutex = Mutex()
 
+    /** Callers currently queued on [sessionMutex], not yet inside their block. */
+    private val waitingSessions = AtomicInteger(0)
+
+    /**
+     * True while another [withSession] call is waiting for the cam. Long,
+     * optional work (Media thumbnail fetching) checks this between items and
+     * hands the session over, so a user's play/download/delete doesn't sit
+     * behind hundreds of thumbnails.
+     */
+    val hasWaitingSessions: Boolean get() = waitingSessions.get() > 0
+
     /**
      * Opens a GeneralPlus TCP session, authenticates, then runs [block].
      *
@@ -159,7 +170,28 @@ object GeneralplusSession {
             sendPacket: (ByteArray) -> Unit,
             receive   : (expectedCmdId: Byte) -> GeneralplusProtocol.Response?,
         ) -> T,
-    ): T? = sessionMutex.withLock { withContext(Dispatchers.IO) {
+    ): T? {
+        waitingSessions.incrementAndGet()
+        var waiting = true
+        try {
+            return sessionMutex.withLock {
+                waitingSessions.decrementAndGet()
+                waiting = false
+                openAndRun(holdOpen, block)
+            }
+        } finally {
+            if (waiting) waitingSessions.decrementAndGet()   // cancelled while queued
+        }
+    }
+
+    private suspend fun <T> openAndRun(
+        holdOpen: Boolean,
+        block: suspend (
+            send      : (mode: Byte, cmdId: Byte) -> Unit,
+            sendPacket: (ByteArray) -> Unit,
+            receive   : (expectedCmdId: Byte) -> GeneralplusProtocol.Response?,
+        ) -> T,
+    ): T? = withContext(Dispatchers.IO) {
         // Release any previous held session before opening a new one.
         if (holdOpen) releaseHeldSession()
 
@@ -252,5 +284,5 @@ object GeneralplusSession {
                 Log.d(TAG, "TCP socket closed")
             }
         }
-    } }
+    }
 }

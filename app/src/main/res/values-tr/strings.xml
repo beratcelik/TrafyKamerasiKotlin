@@ -102,6 +102,7 @@
     <string name="media_error_playback_failed">Video oynatılamadı</string>
     <string name="media_error_download_failed">Video indirilemedi</string>
     <string name="media_error_busy_playback">Önce oynatmayı kapatın</string>
+    <string name="media_error_file_gone">Bu kayıt artık kamerada yok; liste güncellendi.</string>
     <string name="media_download_complete_fmt">İndirilenlere kaydedildi: %1$s</string>
 
     <!-- Ayarlar -->

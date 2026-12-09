@@ -18,8 +18,9 @@ import java.nio.ByteOrder
  * All file operations use MODE_PLAYBACK (0x03) commands over TCP port 8081.
  *
  * ─── Fetch flow (single session) ──────────────────────────────────────────────
- *   SetMode(PLAYBACK) → GetFileCount → GetNameList(type=1, start=0) →
- *   for each file: GetThumbnail(fileIndex) → cache JPEG to disk
+ *   SetMode(PLAYBACK) → GetFileCount → GetNameList pages → list shown;
+ *   then, in a second session ([fetchThumbnails]): GetThumbnail(fileIndex)
+ *   for each uncached clip → cache JPEG to disk
  *
  * ─── Download flow ─────────────────────────────────────────────────────────────
  *   SetMode(PLAYBACK) → Stop(0x41) → GetRawData(fileIndex) →
@@ -50,6 +51,17 @@ import java.nio.ByteOrder
  */
 class GeneralplusMediaRepository {
 
+    /**
+     * Thumbnail file names the cam NAKed or never answered, for the life of
+     * this repository (the Media screen's ViewModel).
+     * Skipped by later passes: an unfinalised clip whose GetThumbnail hangs
+     * kills the session, so retrying it first on every listing would keep every
+     * thumbnail below it from ever loading. The name carries index + timestamp,
+     * so a new recording at that index is tried again.
+     */
+    private val failedThumbs: MutableSet<String> =
+        java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
+
     companion object {
         private const val TAG = "Trafy.GPMedia"
 
@@ -58,6 +70,12 @@ class GeneralplusMediaRepository {
 
         /** RTSP URL served by the camera after StartPlayback over GPSOCKET. */
         val RTSP_URL = "rtsp://${GeneralplusSession.CAMERA_IP}:8080/?action=stream"
+
+        /** [fetchThumbnails] gives up after this many thumbnails fail back to back. */
+        private const val MAX_THUMB_FAILURES_IN_A_ROW = 3
+
+        /** [fetchThumbnails] opens at most this many sessions per pass (one per hung clip). */
+        private const val MAX_THUMB_SESSIONS = 3
 
         /** Extracts the file index from a gp:// path. Returns -1 on invalid input. */
         fun fileIndexOf(path: String): Int =
@@ -120,33 +138,45 @@ class GeneralplusMediaRepository {
             //    page and does NOT echo the base index (the client tracks it).
             //
             //    CRITICAL: flag=0x01 tells the cam "(re)start from index 0" and it
-            //    IGNORES startIdx; flag=0x00 tells it "return the page at startIdx".
-            //    So the first page is fetched with flag=1 (startIdx forced to 0) and
-            //    every later page with flag=0 + startIdx = files-collected-so-far.
+            //    IGNORES startIdx; flag=0x00 tells it "return the page AFTER
+            //    startIdx" — startIdx is exclusive, the index of the last file the
+            //    client already has. So the first page is fetched with flag=1 and
+            //    every later page with flag=0 + startIdx = last fileIndex received.
             //    The old code sent flag=1 on every call, so the cam always replied
             //    with the same first 16 files — hours of driving surfaced as "only
             //    ~15 minutes recorded" (bug report #2). Confirmed live on a CarDVR
             //    cam: 165 files reported, only 16 ever listed.
+            //    The #2 fix then paged with startIdx = files collected (16, 32, …),
+            //    which the cam reads as "after 16": idx 16, 32, 48, … were never
+            //    listed — one recording lost at every page boundary (report #43,
+            //    "kayıtları eksik gösteriyor"). Seen live on the office Uno
+            //    2026-12-09: 34 files counted, page 2 began at idx 17, 33 listed.
             val entries      = mutableListOf<GpFileEntry>()
             val seenIndices  = HashSet<Int>()
             var pages        = 0
+            var lastIndex    = 0
             while (entries.size < fileCount) {
                 currentCoroutineContext().ensureActive()
-                // flag=1 for the first page (forces startIdx 0); flag=0 to page the
-                // rest, starting at the number of files already collected.
-                val flag: Byte = if (entries.isEmpty()) 0x01 else 0x00
+                // flag=1 for the first page (startIdx ignored); flag=0 to page the
+                // rest, continuing after the last file index received.
+                val first = entries.isEmpty()
+                val flag: Byte = if (first) 0x01 else 0x00
+                val startIdx = if (first) 0 else lastIndex
                 sendPacket(GeneralplusProtocol.buildGetNameList(
-                    0, type = flag, startIdx = entries.size))
+                    0, type = flag, startIdx = startIdx))
                 val listResp = receive(GeneralplusProtocol.CMD_PLAYBACK_GET_LIST)
                 if (listResp == null || listResp.data.isEmpty()) {
-                    Log.w(TAG, "GetNameList: empty response at startIdx=${entries.size} (have ${entries.size}/$fileCount)")
+                    Log.w(TAG, "GetNameList: empty response after idx=$startIdx (have ${entries.size}/$fileCount)")
                     break
                 }
                 val batch = parseNameList(listResp.data)
                 if (batch.isEmpty()) {
-                    Log.i(TAG, "GetNameList: no more entries at startIdx=${entries.size}")
+                    Log.i(TAG, "GetNameList: no more entries after idx=$startIdx")
                     break
                 }
+                lastIndex = batch.last().fileIndex
+                Log.d(TAG, "GetNameList page ${pages + 1} (flag=$flag, startIdx=$startIdx): " +
+                    "${batch.size} entries, idx ${batch.first().fileIndex}..$lastIndex")
                 // Guard against firmware that ignores startIdx and re-serves the
                 // same page: keep only file indices not yet seen this pass.
                 val fresh = batch.filter { seenIndices.add(it.fileIndex) }
@@ -160,7 +190,11 @@ class GeneralplusMediaRepository {
                     break
                 }
             }
-            Log.i(TAG, "GetNameList: ${entries.size} entries (fileCount=$fileCount, pages=$pages)")
+            if (entries.size == fileCount) {
+                Log.i(TAG, "GetNameList: ${entries.size} entries (fileCount=$fileCount, pages=$pages)")
+            } else {
+                Log.w(TAG, "GetNameList: listed ${entries.size} of $fileCount files (pages=$pages)")
+            }
             if (entries.isEmpty()) {
                 Log.e(TAG, "GetNameList failed — no entries")
                 return@withSession null
@@ -177,10 +211,19 @@ class GeneralplusMediaRepository {
                 }.thenByDescending { it.fileIndex }
             )
 
-            // 4. Build MediaFile objects, fetching thumbnails
+            // 4. Build MediaFile objects. Thumbnails are NOT fetched here: one
+            //    GetThumbnail round trip per clip kept the whole Media screen on
+            //    a spinner until every uncached thumb had arrived — minutes on a
+            //    full card, which users read as the app freezing (report #43).
+            //    Cached thumbs are used straight away; the rest are returned as
+            //    [GpThumbRequest]s for [fetchThumbnails] to fill in afterwards.
             thumbCacheDir.mkdirs()
             val videos = mutableListOf<MediaFile>()
             val photos = mutableListOf<MediaFile>()
+            // Videos first: the Videos tab is what opens, so its thumbnails
+            // matter before the Photos tab's.
+            val missingVideoThumbs = mutableListOf<GpThumbRequest>()
+            val missingPhotoThumbs = mutableListOf<GpThumbRequest>()
 
             val keepThumbNames = mutableSetOf<String>()
             for (entry in entries) {
@@ -197,36 +240,24 @@ class GeneralplusMediaRepository {
                 val thumbFile = File(thumbCacheDir, thumbName)
                 keepThumbNames += thumbName
 
-                // Fetch and cache thumbnail only if not already on disk.
-                // Camera sends: data chunk(s) + empty ACK end-marker (confirmed PCAP [91][92]).
-                // We must drain the empty end-marker so it doesn't pollute the next request.
-                if (!thumbFile.exists()) {
-                    sendPacket(GeneralplusProtocol.buildPlaybackCmd(
-                        0, GeneralplusProtocol.CMD_PLAYBACK_GET_THUMB, entry.fileIndex))
-                    var thumbData = ByteArray(0)
-                    while (true) {
-                        val chunk = receive(GeneralplusProtocol.CMD_PLAYBACK_GET_THUMB) ?: break
-                        if (chunk.data.isEmpty()) break   // empty ACK = end marker
-                        thumbData += chunk.data
-                    }
-                    if (thumbData.isNotEmpty()) {
-                        thumbFile.writeBytes(thumbData)
-                        Log.d(TAG, "Thumbnail cached: file=${entry.fileIndex} (${thumbData.size} B)")
-                    } else {
-                        Log.w(TAG, "GetThumbnail failed for file=${entry.fileIndex}")
-                    }
+                val path    = "$GP_PATH_PREFIX${entry.fileIndex}"
+                val cached  = thumbFile.exists()
+                val isPhoto = entry.typeCode.uppercaseChar() == 'J'
+                if (!cached && thumbName !in failedThumbs) {
+                    val req = GpThumbRequest(path, name, entry.fileIndex, thumbFile)
+                    if (isPhoto) missingPhotoThumbs += req else missingVideoThumbs += req
                 }
 
-                val isPhoto = entry.typeCode.uppercaseChar() == 'J'
                 val media = MediaFile(
-                    path         = "$GP_PATH_PREFIX${entry.fileIndex}",
+                    path         = path,
                     httpUrl      = RTSP_URL,
-                    thumbnailUrl = Uri.fromFile(thumbFile).toString(),
+                    // Empty until fetchThumbnails caches the JPEG; the card
+                    // shows its film/photo placeholder meanwhile.
+                    thumbnailUrl = if (cached) Uri.fromFile(thumbFile).toString() else "",
                     name         = name,
                     isPhoto      = isPhoto,
                 )
                 if (isPhoto) photos.add(media) else videos.add(media)
-                Log.d(TAG, "File ${entry.fileIndex}: $name (photo=$isPhoto)")
             }
 
             // Prune cached thumbs that no longer correspond to a current
@@ -238,14 +269,137 @@ class GeneralplusMediaRepository {
                     if (stale.delete()) Log.d(TAG, "Pruned stale thumb: ${stale.name}")
                 }
 
-            Log.i(TAG, "fetchFiles complete: ${videos.size} videos, ${photos.size} photos")
-            GpFetchResult.Files(videos, photos)
+            val missingThumbs = missingVideoThumbs + missingPhotoThumbs
+            Log.i(TAG, "fetchFiles complete: ${videos.size} videos, ${photos.size} photos, " +
+                "${missingThumbs.size} thumbnails to fetch")
+            GpFetchResult.Files(videos, photos, missingThumbs)
         }
+    }
+
+    /**
+     * Fetches the thumbnails [fetchFiles] could not serve from cache, in list
+     * order (videos newest first, then photos, so the grid that's open fills
+     * in from the top), and calls [onThumb] as each one lands on disk.
+     *
+     * The cam serves one control session at a time, so this pass is the
+     * polite one: before every thumbnail it checks whether a play, download,
+     * delete or exit-playback is queued for the session and, if so, stops and
+     * hands it over. Thumbnails it didn't reach are fetched by the next
+     * listing.
+     *
+     * A clip that never answers (an unfinished recording, e.g. the one cut off
+     * when the ignition went off) times the session out; the pass then goes on
+     * with the next clip in a new session, up to [MAX_THUMB_SESSIONS] sessions.
+     * It stops for good after [MAX_THUMB_FAILURES_IN_A_ROW] failures in a row —
+     * a card whose thumbnails all NAK (the SD fault of reports #32/#37) would
+     * otherwise cost a round trip, or an 8 s timeout, per clip. Thumbnails that
+     * fail are not asked for again while this repository lives ([failedThumbs]).
+     *
+     * Returns how many thumbnails were cached.
+     */
+    suspend fun fetchThumbnails(
+        requests: List<GpThumbRequest>,
+        onThumb: (GpThumbRequest) -> Unit,
+    ): Int {
+        if (requests.isEmpty()) return 0
+        Log.i(TAG, "fetchThumbnails: ${requests.size} to fetch")
+        var done = 0
+        var failuresInARow = 0
+        var next = 0          // index into [requests] of the next clip to ask for
+        var sessions = 0
+        while (next < requests.size && sessions++ < MAX_THUMB_SESSIONS) {
+            // Set while a GetThumbnail is unanswered: if the read times out the
+            // session throws and closes, and this is the clip that hung it.
+            var inFlight: GpThumbRequest? = null
+            var stop = false
+            GeneralplusSession.withSession { _, sendPacket, receive ->
+                sendPacket(GeneralplusProtocol.buildSetMode(0, GeneralplusProtocol.DEVICE_MODE_PLAYBACK))
+                receive(GeneralplusProtocol.CMD_SET_MODE)
+
+                while (next < requests.size) {
+                    currentCoroutineContext().ensureActive()
+                    if (GeneralplusSession.hasWaitingSessions) {
+                        Log.i(TAG, "fetchThumbnails: yielding to a queued cam command " +
+                            "after $next/${requests.size}")
+                        stop = true
+                        break
+                    }
+                    val req = requests[next]
+                    // Camera sends: data chunk(s) + empty ACK end-marker (confirmed PCAP [91][92]).
+                    // We must drain the empty end-marker so it doesn't pollute the next request.
+                    inFlight = req
+                    sendPacket(GeneralplusProtocol.buildPlaybackCmd(
+                        0, GeneralplusProtocol.CMD_PLAYBACK_GET_THUMB, req.fileIndex))
+                    val thumbData = java.io.ByteArrayOutputStream()
+                    while (true) {
+                        val chunk = receive(GeneralplusProtocol.CMD_PLAYBACK_GET_THUMB) ?: break
+                        if (chunk.data.isEmpty()) break   // empty ACK = end marker
+                        thumbData.write(chunk.data)
+                    }
+                    inFlight = null
+                    next++
+                    if (thumbData.size() == 0) {
+                        Log.w(TAG, "GetThumbnail failed for file=${req.fileIndex}")
+                        failedThumbs += req.thumbFile.name
+                        if (++failuresInARow >= MAX_THUMB_FAILURES_IN_A_ROW) {
+                            stop = true
+                            break
+                        }
+                        continue
+                    }
+                    failuresInARow = 0
+                    // Write via a temp file: the cache treats "file exists" as "thumb
+                    // complete", so a half-written JPEG must never carry the real name.
+                    val part = File(req.thumbFile.parentFile, req.thumbFile.name + ".part")
+                    part.writeBytes(thumbData.toByteArray())
+                    if (part.renameTo(req.thumbFile)) {
+                        done++
+                        onThumb(req)
+                    } else {
+                        part.delete()
+                    }
+                }
+            }
+            val hung = inFlight
+            if (hung != null) {
+                Log.w(TAG, "GetThumbnail got no answer for file=${hung.fileIndex} — not asking again")
+                failedThumbs += hung.thumbFile.name
+                next = requests.indexOf(hung) + 1
+                if (++failuresInARow >= MAX_THUMB_FAILURES_IN_A_ROW) stop = true
+            } else if (next < requests.size && !stop) {
+                // The session failed before any thumbnail was asked for
+                // (connect/auth): the cam isn't serving, try again next listing.
+                stop = true
+            }
+            if (stop) break
+        }
+        if (failuresInARow >= MAX_THUMB_FAILURES_IN_A_ROW) {
+            Log.w(TAG, "fetchThumbnails: $failuresInARow failures in a row — stopping")
+        }
+        Log.i(TAG, "fetchThumbnails: cached $done/${requests.size}")
+        return done
+    }
+
+    /** A thumbnail [fetchFiles] found missing from the cache. */
+    data class GpThumbRequest(
+        /** [MediaFile.path] of the clip, `gp://<fileIndex>`. */
+        val path: String,
+        /** [MediaFile.name]; with [path] it pins the exact recording. */
+        val name: String,
+        val fileIndex: Int,
+        val thumbFile: File,
+    ) {
+        val thumbnailUrl: String get() = Uri.fromFile(thumbFile).toString()
     }
 
     /** Outcome of [fetchFiles] when the session itself worked. */
     sealed interface GpFetchResult {
-        data class Files(val videos: List<MediaFile>, val photos: List<MediaFile>) : GpFetchResult
+        data class Files(
+            val videos: List<MediaFile>,
+            val photos: List<MediaFile>,
+            /** Clips whose thumbnail still has to be fetched, newest first. */
+            val missingThumbs: List<GpThumbRequest> = emptyList(),
+        ) : GpFetchResult
         /** GetFileCount was NAKed: the card is empty or unreadable. */
         data object NoReadableFiles : GpFetchResult
     }

@@ -143,6 +143,7 @@ fun MediaScreen(
                 MediaUserMessage.PlaybackFailed    -> context.getString(R.string.media_error_playback_failed)
                 MediaUserMessage.DownloadFailed    -> context.getString(R.string.media_error_download_failed)
                 MediaUserMessage.BusyPlayback      -> context.getString(R.string.media_error_busy_playback)
+                MediaUserMessage.FileGone          -> context.getString(R.string.media_error_file_gone)
                 is MediaUserMessage.DownloadComplete ->
                     context.getString(R.string.media_download_complete_fmt, msg.filename)
             }
@@ -220,6 +221,15 @@ fun MediaScreen(
         )
 
         (uiState as? MediaUiState.Loaded)?.sdInfo?.let { sd -> SdUsageRow(sd) }
+        // Background re-read of the list (idle re-entry, back from background):
+        // keep the grid and its scroll position, just show that it's updating.
+        if ((uiState as? MediaUiState.Loaded)?.refreshing == true) {
+            LinearProgressIndicator(
+                modifier   = Modifier.fillMaxWidth().height(2.dp),
+                color      = ColorPrimary,
+                trackColor = Color.Transparent,
+            )
+        }
 
         when (val state = uiState) {
             is MediaUiState.NotConnected -> NotConnectedMediaContent()
@@ -847,7 +857,9 @@ private fun MediaFileCard(
         Box(modifier = Modifier.fillMaxSize()) {
             // Thumbnail
             SubcomposeAsyncImage(
-                model             = file.thumbnailUrl,
+                // Empty = not fetched yet (Trafy Uno fills thumbnails in after
+                // the list shows); null goes straight to the placeholder.
+                model             = file.thumbnailUrl.ifEmpty { null },
                 contentDescription = null,
                 contentScale      = ContentScale.Crop,
                 imageLoader       = imageLoader,

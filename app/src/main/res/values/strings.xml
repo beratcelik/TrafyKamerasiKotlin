@@ -102,6 +102,7 @@
     <string name="media_error_playback_failed">Video playback failed</string>
     <string name="media_error_download_failed">Video download failed</string>
     <string name="media_error_busy_playback">Close playback first</string>
+    <string name="media_error_file_gone">This recording is no longer on the camera; the list has been updated.</string>
     <string name="media_download_complete_fmt">Saved to Downloads: %1$s</string>
 
     <!-- Settings -->

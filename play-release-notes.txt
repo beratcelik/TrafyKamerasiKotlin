@@ -1,6 +1,6 @@
 <tr-TR>
-Uygulamadan bildirdiğiniz sorunları artık takip edebilirsiniz: bir sorun düzeltildiğinde uygulama size bildirim gönderiyor ve Ana Sayfa'nın sağ üstünde bir zil simgesiyle haber veriyor. Gönderdiğiniz bildirimleri ve durumlarını Ayarlar'daki yeni "Geri Bildirimlerim" ekranında görebilirsiniz.
+Trafy Uno'da Medya ekranı artık karttaki kayıtların tamamını gösteriyor; önceden her 16 kayıttan biri listede görünmüyordu. Kayıt listesi küçük resimleri beklemeden hemen açılıyor, küçük resimler arkadan yükleniyor ve bir kaydı oynatmak, indirmek ya da silmek için artık hepsinin yüklenmesini beklemeniz gerekmiyor. Ekrana geri döndüğünüzde liste kaybolmadan yerinde güncelleniyor.
 </tr-TR>
 <en-US>
-You can now follow up on the problems you report from the app: when one is fixed, the app sends you a notification and shows a bell at the top right of Home. The reports you sent and their status are in the new "My Reports" screen in Settings.
+On the Trafy Uno, the Media screen now shows every recording on the card; previously one in every 16 was missing from the list. The list opens right away and thumbnails load in the background, so playing, downloading or deleting a recording no longer waits for all of them. When you come back to the screen, the list updates in place instead of disappearing.
 </en-US>

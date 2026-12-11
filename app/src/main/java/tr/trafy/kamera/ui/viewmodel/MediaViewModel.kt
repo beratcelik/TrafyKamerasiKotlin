@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -170,8 +171,6 @@ class MediaViewModel(app: Application) : AndroidViewModel(app) {
     private var loadJob: Job?             = null
     /** Device whose list the current [MediaUiState.Loaded] shows; lets [load] refresh it in place. */
     private var listedDevice: DeviceInfo? = null
-    /** Trafy Uno: fills in thumbnails after the list is on screen. */
-    private var gpThumbJob: Job?          = null
 
     /** Idle-exit watchdog. Active while we're in PLAYBACK mode on the Media tab. */
     private var idleJob: Job? = null
@@ -191,7 +190,6 @@ class MediaViewModel(app: Application) : AndroidViewModel(app) {
         }
         loadedDevice = device
         loadJob?.cancel()
-        gpThumbJob?.cancel()
         // Cancel any pending idle-exit timer from a previous successful
         // load. Otherwise that 30s timer fires mid-load, calls
         // leavePlayback (= startRecording for HiDvr), flips the cam back
@@ -214,15 +212,31 @@ class MediaViewModel(app: Application) : AndroidViewModel(app) {
         loadJob = viewModelScope.launch {
             Log.i(TAG, "load: fetching for $ip${if (shown != null) " (refreshing in place)" else ""}")
             _uiState.value = shown?.copy(refreshing = true) ?: MediaUiState.Loading
-            var gpMissingThumbs = emptyList<GeneralplusMediaRepository.GpThumbRequest>()
             try {
                 val (videos, photos) = if (device.protocol == ChipsetProtocol.GENERALPLUS) {
-                    // GeneralPlus: single session fetches both videos and photos
+                    // GeneralPlus: one session lists videos and photos, hands the
+                    // list over, then fetches the missing thumbnails. This job
+                    // stays active through the thumbnail phase; the list is
+                    // already on screen by then.
                     val thumbDir = File(getApplication<Application>().cacheDir, "gp_thumbs")
-                    when (val r = gpRepo.fetchFiles(thumbDir, device.protocol.deviceIp)) {
+                    var published = false
+                    val r = gpRepo.fetchFiles(
+                        thumbDir, device.protocol.deviceIp,
+                        onListed = { files ->
+                            withContext(Dispatchers.Main) {
+                                showLoaded(device, files.videos, files.photos, null)
+                            }
+                            published = true
+                        },
+                        onThumb = ::applyGpThumb,
+                    )
+                    // The session swallows cancellation; don't report a load
+                    // that was superseded or left as an error.
+                    ensureActive()
+                    when (r) {
                         is GeneralplusMediaRepository.GpFetchResult.Files -> {
-                            gpMissingThumbs = r.missingThumbs
-                            Pair(r.videos, r.photos)
+                            if (published) return@launch
+                            Pair(r.videos, r.photos)   // empty card: returned before onListed
                         }
                         GeneralplusMediaRepository.GpFetchResult.NoReadableFiles -> {
                             listedDevice = null
@@ -239,12 +253,7 @@ class MediaViewModel(app: Application) : AndroidViewModel(app) {
                 val sdInfo = if (device.protocol == ChipsetProtocol.ALLWINNER_V853) {
                     allwinnerRepo.fetchSdInfo(device.protocol.deviceIp)
                 } else null
-                Log.i(TAG, "load: ${videos.size} videos, ${photos.size} photos, sdInfo=$sdInfo")
-                _uiState.value = MediaUiState.Loaded(videos, photos, sdInfo)
-                listedDevice = device
-                idleExited = false
-                scheduleIdleExit()
-                if (gpMissingThumbs.isNotEmpty()) startGpThumbnails(gpMissingThumbs)
+                showLoaded(device, videos, photos, sdInfo)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -270,28 +279,30 @@ class MediaViewModel(app: Application) : AndroidViewModel(app) {
             .onFailure { Log.w(TAG, "resume recording after failed load: ${it.message}") }
     }
 
-    /**
-     * Trafy Uno: fetch the thumbnails the listing didn't have cached, after the
-     * list is already on screen. Its own job, not part of [loadJob], so the
-     * idle watchdog can still hand the cam back to recording while thumbnails
-     * trickle in — [GeneralplusMediaRepository.fetchThumbnails] steps aside
-     * for any queued cam command, and the next listing resumes the rest.
-     */
-    private fun startGpThumbnails(requests: List<GeneralplusMediaRepository.GpThumbRequest>) {
-        gpThumbJob?.cancel()
-        gpThumbJob = viewModelScope.launch {
-            gpRepo.fetchThumbnails(requests) { req ->
-                _uiState.update { state ->
-                    if (state !is MediaUiState.Loaded) return@update state
-                    // Match path AND name: a refresh may have moved another
-                    // recording onto this file index in the meantime.
-                    fun List<MediaFile>.withThumb() = map {
-                        if (it.path == req.path && it.name == req.name)
-                            it.copy(thumbnailUrl = req.thumbnailUrl) else it
-                    }
-                    state.copy(videos = state.videos.withThumb(), photos = state.photos.withThumb())
-                }
+    private fun showLoaded(
+        device: DeviceInfo,
+        videos: List<MediaFile>,
+        photos: List<MediaFile>,
+        sdInfo: AllwinnerSdInfo?,
+    ) {
+        Log.i(TAG, "load: ${videos.size} videos, ${photos.size} photos, sdInfo=$sdInfo")
+        _uiState.value = MediaUiState.Loaded(videos, photos, sdInfo)
+        listedDevice = device
+        idleExited = false
+        scheduleIdleExit()
+    }
+
+    /** Trafy Uno: a thumbnail landed in the cache after the list was shown. */
+    private fun applyGpThumb(req: GeneralplusMediaRepository.GpThumbRequest) {
+        _uiState.update { state ->
+            if (state !is MediaUiState.Loaded) return@update state
+            // Match path AND name: a refresh may have moved another recording
+            // onto this file index in the meantime.
+            fun List<MediaFile>.withThumb() = map {
+                if (it.path == req.path && it.name == req.name)
+                    it.copy(thumbnailUrl = req.thumbnailUrl) else it
             }
+            state.copy(videos = state.videos.withThumb(), photos = state.photos.withThumb())
         }
     }
 
@@ -307,8 +318,11 @@ class MediaViewModel(app: Application) : AndroidViewModel(app) {
      * failed the screen shows its error and the caller just gives up.
      */
     private suspend fun currentGpFile(file: MediaFile): MediaFile? {
-        loadJob?.takeIf { it.isActive }?.join()
-        val state = _uiState.value as? MediaUiState.Loaded ?: return null
+        // Wait for the list, not for loadJob: on the Uno that job goes on
+        // fetching thumbnails, and those step aside for this very request.
+        val state = _uiState.first {
+            it !is MediaUiState.Loading && !(it is MediaUiState.Loaded && it.refreshing)
+        } as? MediaUiState.Loaded ?: return null
         val all = state.videos + state.photos
         val found = all.firstOrNull { it.path == file.path && it.name == file.name }
             ?: all.firstOrNull { it.name == file.name }
@@ -582,7 +596,6 @@ class MediaViewModel(app: Application) : AndroidViewModel(app) {
         pausedForBackground = true
         idleJob?.cancel()
         idleJob = null
-        gpThumbJob?.cancel()
         // cleanupScope — NOT viewModelScope — because ON_STOP is often
         // followed by activity destruction within a second, which cancels
         // viewModelScope mid-chain. A cancelled `leavePlayback` releases
@@ -633,10 +646,12 @@ class MediaViewModel(app: Application) : AndroidViewModel(app) {
         idleJob = viewModelScope.launch {
             delay(IDLE_PLAYBACK_TIMEOUT_MS)
             // Don't exit if active work needs PLAYBACK mode. Re-arm and probe again.
-            // A load() in-flight is the most subtle case — the cam must stay in
-            // PLAYBACK for getdirfilecount, otherwise it returns -2222.
-            if (loadJob?.isActive == true ||
-                _uiState.value !is MediaUiState.Loaded ||
+            // A listing in flight is the most subtle case — the cam must stay in
+            // PLAYBACK for getdirfilecount, otherwise it returns -2222. (Not
+            // loadJob: on the Uno it carries on with thumbnails after the list,
+            // and those step aside for the exit.)
+            val state = _uiState.value
+            if (state !is MediaUiState.Loaded || state.refreshing ||
                 downloading.value.isNotEmpty() ||
                 _playbackUri.value != null ||
                 _allwinnerPlaybackUri.value != null ||
@@ -657,7 +672,6 @@ class MediaViewModel(app: Application) : AndroidViewModel(app) {
         Log.d(TAG, "onLeave: for ${device.protocol.deviceIp}")
         idleJob?.cancel()
         idleJob = null
-        gpThumbJob?.cancel()
         idleExited = false
         pausedForBackground = false
         // Drop any playback-overlay state held in this VM. Without this, a

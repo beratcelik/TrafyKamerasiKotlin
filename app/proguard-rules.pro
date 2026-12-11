@@ -64,3 +64,12 @@
 # These are compile-time references only, so warning on them is noise.
 -dontwarn org.apache.log4j.**
 -dontwarn org.apache.logging.log4j.**
+
+# Room creates its generated <Database>_Impl classes by reflection through the
+# no-argument constructor. Room's own consumer rule keeps only the class, and
+# R8 full mode then removes the unused-looking constructor. WorkManager (added
+# in 1.6.22 for the report-status check) initialises at process start, so
+# WorkDatabase_Impl.<init>() missing made every 1.6.22/1.6.23 release build
+# crash at launch with NoSuchMethodException (Play vitals, Tecno Pova 4
+# customer e-mail, 2026-12-11). Debug builds aren't shrunk and never showed it.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }

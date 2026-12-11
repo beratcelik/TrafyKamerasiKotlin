@@ -1,6 +1,6 @@
 <tr-TR>
-Trafy Uno'da Medya ekranı artık karttaki kayıtların tamamını gösteriyor; önceden her 16 kayıttan biri listede görünmüyordu. Kayıt listesi küçük resimleri beklemeden hemen açılıyor, küçük resimler arkadan yükleniyor ve bir kaydı oynatmak, indirmek ya da silmek için artık hepsinin yüklenmesini beklemeniz gerekmiyor. Ekrana geri döndüğünüzde liste kaybolmadan yerinde güncelleniyor.
+Son güncellemeden sonra uygulamanın açılır açılmaz kapanmasına yol açan hata giderildi. Trafy Uno'da Medya ekranı artık karttaki kayıtların tamamını gösteriyor ve kayıt listesi küçük resimleri beklemeden hemen açılıyor.
 </tr-TR>
 <en-US>
-On the Trafy Uno, the Media screen now shows every recording on the card; previously one in every 16 was missing from the list. The list opens right away and thumbnails load in the background, so playing, downloading or deleting a recording no longer waits for all of them. When you come back to the screen, the list updates in place instead of disappearing.
+Fixed a bug that made the app close right after opening since the last update. On the Trafy Uno, the Media screen now shows every recording on the card and the list opens right away without waiting for thumbnails.
 </en-US>

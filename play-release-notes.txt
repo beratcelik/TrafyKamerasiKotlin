@@ -1,6 +1,6 @@
 <tr-TR>
-Son güncellemeden sonra uygulamanın açılır açılmaz kapanmasına yol açan hata giderildi. Trafy Uno'da Medya ekranı artık karttaki kayıtların tamamını gösteriyor ve kayıt listesi küçük resimleri beklemeden hemen açılıyor.
+Trafy Uno Pro ve Trafy Dos'ta Medya ekranının bazen videoları göstermeyip yalnızca fotoğrafları listelemesi sorunu giderildi; kayıt listesi artık her açılışta eksiksiz yükleniyor.
 </tr-TR>
 <en-US>
-Fixed a bug that made the app close right after opening since the last update. On the Trafy Uno, the Media screen now shows every recording on the card and the list opens right away without waiting for thumbnails.
+Fixed the Media screen on the Trafy Uno Pro and Trafy Dos sometimes showing only photos and no videos; the recording list now loads completely every time.
 </en-US>

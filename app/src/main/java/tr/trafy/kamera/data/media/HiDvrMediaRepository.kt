@@ -32,10 +32,13 @@ class HiDvrMediaRepository {
         // single-camera HiSilicon firmware that has always worked here.
         private val FALLBACK_DIRS = listOf(DIR_NORMAL, DIR_EVENT, DIR_PHOTO)
 
-        // Sentinel string the HiDVR firmware returns when our client
-        // registration has expired. Treat it as a recoverable error:
-        // re-register and retry the listing once.
+        // Sentinel the HiDVR firmware sends instead of a listing while the cam
+        // records, or after it dropped our registration. Recoverable:
+        // register, pause recording and retry the listing once.
         private const val NOT_REGISTERED_TOKEN = "SvrFuncResult=\"-2222\""
+        // A register makes the cam (re)start recording ~0.5 s later; a stop
+        // only sticks once that has happened (report #45).
+        private const val REGISTER_SETTLE_MS = 1_000L
 
         // Tokens used to classify a directory name reported by getdircapability.cgi.
         // Source: HIDevUtil.getDoubleCameraBack*/In* in the reference golook app.
@@ -223,15 +226,41 @@ class HiDvrMediaRepository {
     }
 
     /**
-     * Prepares the cam for a listing pass: stop recording (PLAYBACK mode is
-     * required for `getdirfilecount`/`getdirfilelist`) and (re-)register the
-     * client. Both are idempotent server-side. Called at the head of each
-     * fetch* because Live's `onLeave` can race in mid-load and flip the cam
-     * back to RECORD or unregister us (`SvrFuncResult="-2222"`).
+     * Prepares the cam for a listing pass. Called at the head of each fetch*
+     * because Live's `onLeave` can race in mid-load and flip the cam back to
+     * RECORD.
      */
     private suspend fun prepareSession(deviceIp: String, clientIp: String) {
-        stopRecording(deviceIp)
+        pauseRecording(deviceIp, clientIp)
+    }
+
+    /**
+     * Registers us and pauses recording, which listings need: while the cam
+     * records it answers every count / list with `SvrFuncResult="-2222"`.
+     *
+     * Report #45 (iOS, videos missing, photos fine): we used to stop, then
+     * register, and do it again for every fetch. On this firmware a register
+     * makes the cam (re)start recording ~0.5 s later, and a stop sent before
+     * then doesn't stick, so listings raced a restart. Measured on the office
+     * Uno Pro 2026-12-15: register, wait, then stop, and the cam stays paused.
+     * A cam that is already paused is left alone; registering it would start
+     * it again. If the cam doesn't say, register, wait and stop anyway.
+     */
+    suspend fun pauseRecording(deviceIp: String, clientIp: String) {
+        if (isRecording(deviceIp, clientIp) == false) return
         registerClient(deviceIp, clientIp)
+        delay(REGISTER_SETTLE_MS)
+        stopRecording(deviceIp)
+    }
+
+    /**
+     * After a `-2222`: the cam is recording again or dropped us. Register,
+     * let the restart that triggers happen, then stop (see [pauseRecording]).
+     */
+    private suspend fun reRegisterAndPause(deviceIp: String, clientIp: String) {
+        registerClient(deviceIp, clientIp)
+        delay(REGISTER_SETTLE_MS)
+        stopRecording(deviceIp)
     }
 
     // ── Delete ─────────────────────────────────────────────────────────────
@@ -304,14 +333,13 @@ class HiDvrMediaRepository {
         val base = "http://$deviceIp$CGI"
 
         // Step 1: get count AND tell the camera which directory we want.
-        // The HiDVR firmware expires our client registration after a few
-        // seconds of HTTP idleness — when that happens it answers every
-        // listing request with `SvrFuncResult="-2222"`. Detect that
-        // sentinel and re-register before retrying once.
+        // While the cam records, or after it dropped our registration, it
+        // answers every listing request with `SvrFuncResult="-2222"`. Detect
+        // that sentinel, register + pause, and retry once.
         var countBody = DashcamHttpClient.get("$base/getdirfilecount.cgi?&-dir=$sdDir")
         if (countBody?.contains(NOT_REGISTERED_TOKEN) == true) {
-            Log.w(TAG, "fetchDir($sdDir): cam reports not-registered — re-registering and retrying")
-            registerClient(deviceIp, clientIp)
+            Log.w(TAG, "fetchDir($sdDir): count rejected (-2222) — registering, pausing and retrying")
+            reRegisterAndPause(deviceIp, clientIp)
             countBody = DashcamHttpClient.get("$base/getdirfilecount.cgi?&-dir=$sdDir")
         }
         if (countBody == null) {
@@ -340,11 +368,11 @@ class HiDvrMediaRepository {
             listBody = DashcamHttpClient.get(listUrl)
         }
         // The cam can also reject the listing itself with -2222 while the count
-        // went through (seen right after a format). Re-register and retry once.
+        // went through: it started recording in between (report #45). Register,
+        // pause and retry once.
         if (listBody?.contains(NOT_REGISTERED_TOKEN) == true) {
-            Log.w(TAG, "getdirfilelist($sdDir) rejected (-2222) despite count=$count — re-registering and retrying")
-            registerClient(deviceIp, clientIp)
-            kotlinx.coroutines.delay(600)
+            Log.w(TAG, "getdirfilelist($sdDir) rejected (-2222) despite count=$count — registering, pausing and retrying")
+            reRegisterAndPause(deviceIp, clientIp)
             listBody = DashcamHttpClient.get(listUrl)
         }
         if (listBody == null) {
@@ -361,8 +389,16 @@ class HiDvrMediaRepository {
             throw RuntimeException("Camera returned an empty file list for $sdDir despite reporting $count files. Probably overloaded — try again in a few seconds.")
         }
 
-        return parseSemicolonList(listBody)
-            .filter { path -> isMediaFile(path) }
+        val paths = parseSemicolonList(listBody).filter { path -> isMediaFile(path) }
+        if (paths.isEmpty()) {
+            // count > 0 but nothing we can show: a failure, not an empty dir
+            // (fetchVideos turns it into "retry" unless another dir listed).
+            // Log what the cam sent so a report shows it.
+            Log.e(TAG, "getdirfilelist($sdDir): no media paths despite count=$count; body=${logSnippet(listBody)}")
+            return null
+        }
+
+        return paths
             .map { path ->
                 // Camera returns paths like "sd//norm/file.MP4" — prepend "/" for HTTP
                 val httpUrl      = "http://$deviceIp/$path"
@@ -409,5 +445,11 @@ class HiDvrMediaRepository {
     private fun isMediaFile(path: String): Boolean {
         val ext = path.substringAfterLast('.').lowercase()
         return ext in setOf("mp4", "h264", "mov", "avi", "jpg", "jpeg")
+    }
+
+    /** The start of a CGI body on one line, for the log. */
+    private fun logSnippet(body: String?): String {
+        val flat = body?.lines()?.joinToString(" ")?.trim().orEmpty()
+        return if (flat.isEmpty()) "<empty>" else flat.take(240)
     }
 }

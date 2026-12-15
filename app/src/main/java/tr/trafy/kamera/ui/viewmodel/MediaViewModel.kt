@@ -722,7 +722,8 @@ class MediaViewModel(app: Application) : AndroidViewModel(app) {
             ChipsetProtocol.ALLWINNER_V853 -> { /* session stays live; device records concurrently */ }
             // MStar lists the album over Config.cgi while recording; no stop needed.
             ChipsetProtocol.MSTAR          -> { /* no-op; cam records concurrently */ }
-            else                           -> hiDvrRepo.stopRecording(device.protocol.deviceIp)
+            // Register + pause in the order the firmware needs (report #45).
+            else                           -> hiDvrRepo.pauseRecording(device.protocol.deviceIp, device.clientIp)
         }
     }
 

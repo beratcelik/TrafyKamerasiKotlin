@@ -1046,9 +1046,12 @@ private fun VideoPlayerOverlay(url: String, onDismiss: () -> Unit, onError: () -
                     sv.holder.addCallback(object : SurfaceHolder.Callback {
                         override fun surfaceCreated(holder: SurfaceHolder) {
                             Log.d("MediaScreen", "VideoPlayerOverlay surfaceCreated — $url")
+                            // The clip's sound plays on the phone, not only from
+                            // the camera's speaker (report #46).
                             val player = MjpegRtspPlayer(
                                 surface = holder.surface,
                                 network = GeneralplusSession.getBoundNetwork(),
+                                playAudio = true,
                             )
                             player.onFirstFrame = {
                                 bufferingState.value = false

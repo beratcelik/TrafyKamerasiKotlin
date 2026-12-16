@@ -12,6 +12,7 @@ import tr.trafy.kamera.data.media.AllwinnerSdInfo
 import tr.trafy.kamera.data.media.CamHttpGate
 import tr.trafy.kamera.data.media.EeasytechMediaRepository
 import tr.trafy.kamera.data.media.GeneralplusMediaRepository
+import tr.trafy.kamera.data.media.GeneralplusSpeakerMute
 import tr.trafy.kamera.data.media.HiDvrMediaRepository
 import tr.trafy.kamera.data.model.ChipsetProtocol
 import tr.trafy.kamera.data.model.DeviceInfo
@@ -98,7 +99,7 @@ class MediaViewModel(app: Application) : AndroidViewModel(app) {
 
     private val hiDvrRepo     = HiDvrMediaRepository()
     private val eeasyRepo     = EeasytechMediaRepository()
-    private val gpRepo        = GeneralplusMediaRepository()
+    private val gpRepo        = GeneralplusMediaRepository(GeneralplusSpeakerMute(app))
     private val allwinnerRepo = AllwinnerMediaRepository()
     private val mstarRepo     = tr.trafy.kamera.data.media.MstarMediaRepository()
 

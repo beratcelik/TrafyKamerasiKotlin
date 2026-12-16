@@ -49,7 +49,10 @@ import java.nio.ByteOrder
  *
  * Reference: CamWrapper.java / PCAP PCAPdroid_01_Nis_18_13_49.pcap
  */
-class GeneralplusMediaRepository {
+class GeneralplusMediaRepository(
+    /** Silences the camera's own speaker while a clip plays on the phone (report #46). */
+    private val speakerMute: GeneralplusSpeakerMute? = null,
+) {
 
     /**
      * Thumbnail file names the cam NAKed or never answered, for the life of
@@ -119,6 +122,9 @@ class GeneralplusMediaRepository {
         GeneralplusSession.releaseHeldSession()
 
         return GeneralplusSession.withSession { send, sendPacket, receive ->
+
+            // The app died mid-clip last time: give the camera its speaker back.
+            speakerMute?.restore(sendPacket, receive)
 
             // 1. Switch to Playback mode
             sendPacket(GeneralplusProtocol.buildSetMode(0, GeneralplusProtocol.DEVICE_MODE_PLAYBACK))
@@ -534,6 +540,10 @@ class GeneralplusMediaRepository {
         Log.i(TAG, "preparePlayback: fileIndex=$fileIndex")
 
         val success = GeneralplusSession.withSession(holdOpen = true) { send, sendPacket, receive ->
+            // 0. The camera plays the clip through its own speaker too; the
+            //    phone plays it now (report #46), so mute the camera meanwhile.
+            speakerMute?.mute(sendPacket, receive)
+
             // 1. Ensure camera is in Playback mode (new TCP session; mode may not persist)
             sendPacket(GeneralplusProtocol.buildSetMode(0, GeneralplusProtocol.DEVICE_MODE_PLAYBACK))
             receive(GeneralplusProtocol.CMD_SET_MODE)
@@ -588,6 +598,9 @@ class GeneralplusMediaRepository {
         // 1. Stop active RTSP stream
         sendPacket(GeneralplusProtocol.buildPlaybackStop(0))
         receive(GeneralplusProtocol.CMD_PLAYBACK_STOP)
+
+        // Give the camera its speaker back now the clip has stopped.
+        speakerMute?.restore(sendPacket, receive)
 
         // 2. Switch to Record device mode
         sendPacket(GeneralplusProtocol.buildSetMode(0, GeneralplusProtocol.DEVICE_MODE_RECORD))

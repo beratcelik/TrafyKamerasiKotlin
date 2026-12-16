@@ -12,6 +12,7 @@ import tr.trafy.kamera.data.model.TrafyModelIdentifier
 import tr.trafy.kamera.data.settings.AllwinnerSettingsRepository
 import tr.trafy.kamera.data.settings.EeasytechSettingsRepository
 import tr.trafy.kamera.data.settings.GeneralplusSettingsRepository
+import tr.trafy.kamera.data.media.GeneralplusSpeakerMute
 import tr.trafy.kamera.data.settings.HiDvrSettingsRepository
 import tr.trafy.kamera.data.settings.MstarSettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -452,6 +453,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         key: String,
         value: String,
     ): ApplyResult {
+        // A speaker level saved while a clip played (report #46) must not
+        // overwrite the one the user is choosing now.
+        if (key == GeneralplusSpeakerMute.SETTING_ID.toString()) {
+            GeneralplusSpeakerMute(getApplication()).forget()
+        }
         val first = getGeneralplusRepo().applySettingWithOutcome(device.protocol.deviceIp, key, value)
         when (first) {
             GeneralplusSettingsRepository.ApplyOutcome.SUCCESS         -> return ApplyResult.SUCCESS

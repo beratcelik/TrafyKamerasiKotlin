@@ -5,6 +5,9 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.net.Network
 import android.util.Log
 import android.view.Surface
@@ -29,6 +32,10 @@ import kotlin.concurrent.thread
  *   RTSP signaling (TCP) → RTP receive (UDP) → RFC 2435 JPEG reassembly →
  *   BitmapFactory decode → Surface render
  *
+ * With [playAudio] (recorded clips) the SDP's G.711 audio track is SETUP too and
+ * played through an [AudioTrack], so the clip's sound comes from the phone and
+ * not only from the camera's speaker (report #46). Live stays silent.
+ *
  * Usage:
  *   val player = MjpegRtspPlayer(surface, network)
  *   player.start("rtsp://192.168.25.1:8080/?action=stream")
@@ -38,6 +45,7 @@ import kotlin.concurrent.thread
 class MjpegRtspPlayer(
     private val surface: Surface,
     private val network: Network?,
+    private val playAudio: Boolean = false,
 ) {
     companion object {
         private const val TAG = "Trafy.MjpegRtsp"
@@ -144,6 +152,8 @@ class MjpegRtspPlayer(
     @Volatile private var running = false
     private var rtspSocket: Socket? = null
     private var udpSocket: DatagramSocket? = null
+    private var audioSocket: DatagramSocket? = null
+    private var audioThread: Thread? = null
     private var cseq = 0
     private var sessionId: String? = null
     private var receiveThread: Thread? = null
@@ -204,13 +214,18 @@ class MjpegRtspPlayer(
     private fun closeSockets() {
         try { rtspSocket?.close() } catch (_: Exception) {}
         try { udpSocket?.close() } catch (_: Exception) {}
+        try { audioSocket?.close() } catch (_: Exception) {}
+        audioThread?.join(1000)
+        audioThread = null
     }
 
     fun stop() {
         running = false
         try { rtspSocket?.close() } catch (_: Exception) {}
         try { udpSocket?.close() } catch (_: Exception) {}
+        try { audioSocket?.close() } catch (_: Exception) {}
         receiveThread?.join(2000)
+        audioThread?.join(1000)
     }
 
     // ── RTSP + RTP pipeline ────────────────────────────────────────────────
@@ -262,12 +277,19 @@ class MjpegRtspPlayer(
         requireOk("SETUP", setupResp)
         sessionId = parseSession(setupResp)
         Log.d(TAG, "Session: $sessionId")
+        val sessionHeader = sessionId?.let { "Session: $it" }
+
+        val audioTrack = if (playAudio) setUpAudio(writer, reader, describeResp, url, host, sessionHeader) else null
 
         // RTSP PLAY
-        val sessionHeader = sessionId?.let { "Session: $it" }
         sendRtsp(writer, "PLAY", url, "Range: npt=0.000-\r\n$sessionHeader")
         requireOk("PLAY", readRtspResponse(reader))
         Log.i(TAG, "PLAY sent — receiving RTP JPEG frames")
+
+        val audioUdp = audioSocket
+        if (audioTrack != null && audioUdp != null) {
+            audioThread = thread(name = "MjpegRtspAudio") { receiveAudio(audioUdp, audioTrack) }
+        }
 
         // Receive and render MJPEG frames
         receiveAndRender(udp)
@@ -279,6 +301,118 @@ class MjpegRtspPlayer(
                 readRtspResponse(reader)
             } catch (_: Exception) {}
         }
+    }
+
+    // ── Audio (report #46) ─────────────────────────────────────────────────
+
+    /**
+     * SETUP the SDP's audio track in the video's session. Best-effort: without
+     * it the clip still plays, silently, as it always did.
+     */
+    private fun setUpAudio(
+        writer: PrintWriter,
+        reader: BufferedReader,
+        sdp: String,
+        url: String,
+        host: String,
+        sessionHeader: String?,
+    ): G711Audio.Track? {
+        val track = G711Audio.parseTrack(sdp, url, host)
+        if (track == null) {
+            Log.i(TAG, "No playable audio track in the SDP")
+            return null
+        }
+        return try {
+            val udp = DatagramSocket()
+            network?.bindSocket(udp)
+            audioSocket = udp
+            val port = udp.localPort
+            val transport = "Transport: RTP/AVP/UDP;unicast;client_port=$port-${port + 1}"
+            sendRtsp(writer, "SETUP", track.controlUrl,
+                if (sessionHeader != null) "$transport\r\n$sessionHeader" else transport)
+            val resp = readRtspResponse(reader)
+            Log.i(TAG, "Audio SETUP ${track.controlUrl} → ${resp.lineSequence().firstOrNull()} " +
+                "transport=${resp.lineSequence().firstOrNull { it.startsWith("Transport:", true) }} codec=${track.codec}")
+            track
+        } catch (e: Exception) {
+            Log.w(TAG, "Audio SETUP failed: ${e.message}")
+            try { audioSocket?.close() } catch (_: Exception) {}
+            audioSocket = null
+            null
+        }
+    }
+
+    private fun receiveAudio(udp: DatagramSocket, track: G711Audio.Track) {
+        val buf = ByteArray(8 * 1024)
+        val packet = DatagramPacket(buf, buf.size)
+        var samples = ShortArray(2048)
+        var output: AudioTrack? = null
+        var packets = 0
+        var buffered = 0
+        var playing = false
+        // A short head start absorbs Wi-Fi jitter, as on iOS.
+        val headStart = track.sampleRate * 15 / 100
+        try {
+            udp.soTimeout = 1000
+            while (running) {
+                try {
+                    udp.receive(packet)
+                } catch (_: java.net.SocketTimeoutException) {
+                    continue
+                }
+                val (offset, length) = G711Audio.rtpPayload(buf, packet.length) ?: continue
+                packets++
+                if (output == null) {
+                    // Only take the audio output once the camera sends sound.
+                    Log.i(TAG, "Audio: first packet pt=${buf[1].toInt() and 0x7F} $length bytes")
+                    output = createAudioOutput(track.sampleRate)
+                }
+                if (samples.size < length) samples = ShortArray(length)
+                G711Audio.decode(buf, offset, length, track.codec, samples)
+                // Blocking write: once playing, paces this thread at playback speed.
+                output.write(samples, 0, length)
+                if (!playing) {
+                    buffered += length
+                    if (buffered >= headStart) {
+                        output.play()
+                        playing = true
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            // stop() closes the socket to unblock receive() — the normal way out.
+            if (running && !udp.isClosed) Log.w(TAG, "Audio receive error: ${e.message}")
+        } finally {
+            Log.i(TAG, "Audio: $packets packets")
+            output?.let {
+                try { it.pause(); it.flush() } catch (_: Exception) {}
+                it.release()
+            }
+        }
+    }
+
+    private fun createAudioOutput(sampleRate: Int): AudioTrack {
+        val minBuffer = AudioTrack.getMinBufferSize(
+            sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        // ~0.25 s of room absorbs Wi-Fi jitter without the sound lagging the picture.
+        val bufferBytes = maxOf(minBuffer, sampleRate / 2)
+        return AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                    .build()
+            )
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(sampleRate)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build()
+            )
+            .setBufferSizeInBytes(bufferBytes)
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .build()
     }
 
     // ── RTSP helpers ───────────────────────────────────────────────────────

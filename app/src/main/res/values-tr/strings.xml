@@ -82,6 +82,8 @@
     <string name="media_loading">Medya dosyaları yükleniyor…</string>
     <string name="media_load_failed">Medya dosyaları yüklenemedi</string>
     <string name="media_gp_no_readable_files_title">Kamerada okunabilir kayıt yok</string>
+    <string name="media_card_not_ready_title">Kamera hafıza kartını kullanamıyor</string>
+    <string name="media_card_not_ready_detail">Bu yüzden kayıt yapmıyor ve kayıtları listelenemiyor. Kartı kamerada biçimlendirin: Ayarlar → SD Kartı Formatla (karttaki her şey silinir). Düzelmezse kartı değiştirin.</string>
     <string name="media_gp_no_readable_files_detail">Kamera yeni açıldıysa veya kart yeni biçimlendirildiyse ilk kayıt yaklaşık bir dakika sonra görünür; biraz bekleyip tekrar deneyin. Sorun sürüyorsa kamera hafıza kartını okuyamıyor ve kayıt yapamıyor olabilir: Ayarlar → SD Kartı Biçimlendir ile kartı biçimlendirin (karttaki her şey silinir). Yine düzelmezse kartı değiştirin.</string>
     <string name="media_empty_photos">Henüz fotoğraf çekilmedi</string>
     <string name="media_empty_videos">Henüz video kaydedilmedi</string>

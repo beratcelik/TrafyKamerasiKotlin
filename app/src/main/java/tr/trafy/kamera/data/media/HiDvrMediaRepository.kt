@@ -36,6 +36,13 @@ class HiDvrMediaRepository {
         // records, or after it dropped our registration. Recoverable:
         // register, pause recording and retry the listing once.
         private const val NOT_REGISTERED_TOKEN = "SvrFuncResult=\"-2222\""
+
+        // How a cam that can't use its card answers `workmodecmd start`:
+        // HTTP 200, `SvrFuncResult="sd is not ready"` then `"-1"` (report #47).
+        private val CARD_NOT_READY = Regex("""sd\s*(is\s*)?not\s*ready""", RegexOption.IGNORE_CASE)
+
+        /** True when a CGI body says the cam can't use its SD card right now. */
+        fun isCardNotReady(body: String): Boolean = CARD_NOT_READY.containsMatchIn(body)
         // A register makes the cam (re)start recording ~0.5 s later; a stop
         // only sticks once that has happened (report #45).
         private const val REGISTER_SETTLE_MS = 1_000L
@@ -76,10 +83,34 @@ class HiDvrMediaRepository {
         return ok
     }
 
+    /** What the cam said to `workmodecmd start`. */
+    enum class StartResult { ACCEPTED, CARD_NOT_READY, NO_ANSWER }
+
+    /**
+     * Asks the cam to record and reads its answer. A cam that can't use its
+     * card answers HTTP 200 with `SvrFuncResult="sd is not ready"`, which used
+     * to count as started: the Trafy Dos of report #47 refused every start
+     * that way while the app said nothing. No side effects; see [startRecording].
+     */
+    suspend fun start(deviceIp: String): StartResult {
+        val body = DashcamHttpClient.get("http://$deviceIp$CGI/workmodecmd.cgi?&-cmd=start")
+        val result = when {
+            body == null          -> StartResult.NO_ANSWER
+            isCardNotReady(body)  -> StartResult.CARD_NOT_READY
+            else                  -> StartResult.ACCEPTED
+        }
+        Log.d(TAG, "start → $result")
+        return result
+    }
+
+    /**
+     * Resume recording after Live, Media or a settings write. A refusal over
+     * the card goes to [HiDvrRecordingWatch], so Home tells the user.
+     */
     suspend fun startRecording(deviceIp: String): Boolean {
-        val ok = DashcamHttpClient.probe("http://$deviceIp$CGI/workmodecmd.cgi?&-cmd=start")
-        Log.d(TAG, "startRecording → $ok")
-        return ok
+        val result = start(deviceIp)
+        if (result == StartResult.CARD_NOT_READY) HiDvrRecordingWatch.noteCardNotReady()
+        return result == StartResult.ACCEPTED
     }
 
     /**

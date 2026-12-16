@@ -235,6 +235,11 @@ fun MediaScreen(
             is MediaUiState.NotConnected -> NotConnectedMediaContent()
             is MediaUiState.Loading      -> LoadingMediaContent()
             is MediaUiState.Error        -> ErrorMediaContent(onRetry = { viewModel.reload() })
+            is MediaUiState.CardNotReady -> ErrorMediaContent(
+                onRetry = { viewModel.reload() },
+                message = stringResource(R.string.media_card_not_ready_title),
+                detail  = stringResource(R.string.media_card_not_ready_detail),
+            )
             is MediaUiState.NoReadableFiles -> ErrorMediaContent(
                 onRetry = { viewModel.reload() },
                 message = stringResource(R.string.media_gp_no_readable_files_title),

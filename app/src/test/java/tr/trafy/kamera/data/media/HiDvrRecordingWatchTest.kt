@@ -30,6 +30,8 @@ class HiDvrRecordingWatchTest {
         @Volatile var startTakesEffect = true
         @Volatile var hasWorkstate = true
         @Volatile var formatBody = "SvrFuncResult=\"0\"\n"
+        /** How many `start` requests the cam refuses with "sd is not ready" (report #47). */
+        @Volatile var notReadyStarts = 0
         /** How many getdirfilelist calls for norm answer -2222 before the real list. */
         @Volatile var normListRejections = 0
         val calls: MutableList<String> = Collections.synchronizedList(mutableListOf())
@@ -45,10 +47,16 @@ class HiDvrRecordingWatchTest {
                         else 404 to ""
                     "getsdstatus.cgi" -> 200 to
                         "var sdstatus=\"$sdstatus\";\nvar sdfreespace=\"1200 MB\";\nvar sdtotalspace=\"59600 MB\";\n"
-                    "workmodecmd.cgi" -> {
-                        if (query.endsWith("cmd=start") && startTakesEffect) running = "true"
-                        if (query.endsWith("cmd=stop")) running = "false"
-                        200 to "SvrFuncResult=\"0\"\n"
+                    "workmodecmd.cgi" -> when {
+                        query.endsWith("cmd=start") && notReadyStarts > 0 -> {
+                            notReadyStarts--
+                            200 to "SvrFuncResult=\"sd is not ready\"\nSvrFuncResult=\"-1\"\n"
+                        }
+                        else -> {
+                            if (query.endsWith("cmd=start") && startTakesEffect) running = "true"
+                            if (query.endsWith("cmd=stop")) running = "false"
+                            200 to "SvrFuncResult=\"0\"\n"
+                        }
                     }
                     "sdcommand.cgi" -> 200 to formatBody
                     "client.cgi" -> 200 to "SvrFuncResult=\"0\"\n"
@@ -128,6 +136,72 @@ class HiDvrRecordingWatchTest {
         cam.sdstatus = "0"
         assertEquals(RecordingIssue.NO_SD_CARD, check())
         assertEquals(0, cam.sent("start"))
+    }
+
+    // ── Report #47: a card the cam can't use ("sd is not ready") ──────────
+
+    @Test fun `cam answer sd is not ready is recognised`() {
+        assertTrue(HiDvrMediaRepository.isCardNotReady("SvrFuncResult=\"sd is not ready\"\nSvrFuncResult=\"-1\"\n"))
+        assertFalse(HiDvrMediaRepository.isCardNotReady("Success"))
+        assertFalse(HiDvrMediaRepository.isCardNotReady("SvrFuncResult=\"-1\"\n"))
+    }
+
+    @Test fun `start refused over the card raises the card notice`() = runBlocking {
+        cam.notReadyStarts = 100
+        assertFalse(HiDvrMediaRepository().startRecording(cam.ip))
+        assertEquals(RecordingIssue.SD_CARD_ERROR, HiDvrRecordingWatch.issue.value)
+    }
+
+    @Test fun `accepted start raises nothing`() = runBlocking {
+        assertTrue(HiDvrMediaRepository().startRecording(cam.ip))
+        assertNull(HiDvrRecordingWatch.issue.value)
+    }
+
+    @Test fun `cam that claims to record with an odd card is asked and blamed when it refuses`() {
+        // The Dos of report #47: running="true", yet every start is refused.
+        cam.sdstatus = "4"
+        cam.notReadyStarts = 100
+        assertEquals(RecordingIssue.SD_CARD_ERROR, check(attempts = 2))
+        assertEquals(2, cam.sent("start"))
+    }
+
+    @Test fun `cam that claims to record with an odd card is left alone when it accepts start`() {
+        cam.sdstatus = "4"
+        assertNull(check())
+        assertEquals(1, cam.sent("start"))
+    }
+
+    @Test fun `card notice survives a recheck while the cam still refuses start`() {
+        cam.notReadyStarts = 100
+        HiDvrRecordingWatch.noteCardNotReady()
+        assertEquals(RecordingIssue.SD_CARD_ERROR, check())
+    }
+
+    @Test fun `card notice clears once the cam accepts start again`() {
+        HiDvrRecordingWatch.noteCardNotReady()
+        assertNull(check())
+        assertEquals(1, cam.sent("start"))
+    }
+
+    @Test fun `missing card notice is not replaced by a refused start`() = runBlocking {
+        cam.sdstatus = "0"
+        assertEquals(RecordingIssue.NO_SD_CARD, check())
+        cam.notReadyStarts = 100
+        HiDvrMediaRepository().startRecording(cam.ip)
+        assertEquals(RecordingIssue.NO_SD_CARD, HiDvrRecordingWatch.issue.value)
+    }
+
+    @Test fun `idle cam whose card is still mounting is asked again until it records`() {
+        cam.running = "false"
+        cam.notReadyStarts = 1
+        assertNull(check(attempts = 3))
+        assertEquals(2, cam.sent("start"))
+    }
+
+    @Test fun `idle cam that keeps refusing start blames the card`() {
+        cam.running = "false"
+        cam.notReadyStarts = 100
+        assertEquals(RecordingIssue.SD_CARD_ERROR, check(attempts = 2))
     }
 
     @Test fun `firmware without getworkstate gets no start and no notice`() {

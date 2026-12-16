@@ -25,6 +25,12 @@ enum class RecordingIssue { NO_SD_CARD, SD_CARD_ERROR, NOT_RECORDING }
  * the cam is idle it sends `workmodecmd start`, as GoLook's preview does, and
  * reads the state again. If the cam still isn't recording, [issue] holds the
  * reason (from `getsdstatus.cgi`) and Home tells the user what to do.
+ *
+ * Report #47 (Trafy Dos, a dead card): the cam answered every `start` with
+ * `sd is not ready`, but the work state can still say running="true" (as it
+ * does with no card at all), so the watch saw nothing. Any `start` refused
+ * that way now raises [RecordingIssue.SD_CARD_ERROR] ([noteCardNotReady]),
+ * and [check] asks the cam to start whenever its card is in doubt.
  */
 object HiDvrRecordingWatch {
 
@@ -49,6 +55,16 @@ object HiDvrRecordingWatch {
     fun notePaused() { pauses.incrementAndGet() }
 
     fun clear() { _issue.value = null }
+
+    /**
+     * The cam refused `workmodecmd start` with "sd is not ready": it can't
+     * record to its card. A missing card keeps its own, more specific notice.
+     */
+    fun noteCardNotReady() {
+        if (_issue.value == RecordingIssue.NO_SD_CARD) return
+        Log.w(TAG, "cam refused to record: SD card not ready")
+        _issue.value = RecordingIssue.SD_CARD_ERROR
+    }
 
     suspend fun check(
         deviceIp: String,
@@ -82,14 +98,29 @@ object HiDvrRecordingWatch {
         val sd = repo.sdCardStatus(ip)
         if (sd?.state == HiDvrMediaRepository.SdCardState.MISSING) return RecordingIssue.NO_SD_CARD
         val running = repo.isRecording(ip, clientIp)
-        if (running == true) return null
         // Firmware without getworkstate: say nothing rather than guess, and
         // don't send `start` to a cam that may already be recording.
         if (running == null) return null
+        if (running == true) {
+            // The Dos reports running="true" even when it can't write to its
+            // card. Only ask when the card is in doubt (an odd sdstatus, or a
+            // `start` it already refused): a recording cam accepts `start`,
+            // one with an unusable card says "sd is not ready" (report #47).
+            val inDoubt = sd?.state == HiDvrMediaRepository.SdCardState.ERROR ||
+                _issue.value == RecordingIssue.SD_CARD_ERROR
+            if (!inDoubt) return null
+            Log.i(TAG, "cam says it records but its card is in doubt (sd=${sd?.state}) — asking it to start")
+            repeat(verifyAttempts) { attempt ->
+                if (interrupted()) return null
+                if (repo.start(ip) != HiDvrMediaRepository.StartResult.CARD_NOT_READY) return null
+                if (attempt < verifyAttempts - 1) delay(VERIFY_INTERVAL_MS)
+            }
+            return RecordingIssue.SD_CARD_ERROR
+        }
         if (interrupted()) return null
 
         Log.i(TAG, "cam is not recording (sd=${sd?.state}, ${sd?.freeMb}/${sd?.totalMb} MB free) — starting it")
-        repo.startRecording(ip)
+        var lastStart = repo.start(ip)
         repeat(verifyAttempts) {
             delay(VERIFY_INTERVAL_MS)
             if (interrupted()) return null
@@ -97,8 +128,13 @@ object HiDvrRecordingWatch {
                 Log.i(TAG, "cam recording again after start")
                 return null
             }
+            // A card still mounting after a format refuses the first start:
+            // ask again rather than wait on a start the cam threw away.
+            if (lastStart == HiDvrMediaRepository.StartResult.CARD_NOT_READY) lastStart = repo.start(ip)
         }
-        return if (sd?.state == HiDvrMediaRepository.SdCardState.ERROR) {
+        return if (sd?.state == HiDvrMediaRepository.SdCardState.ERROR ||
+            lastStart == HiDvrMediaRepository.StartResult.CARD_NOT_READY
+        ) {
             RecordingIssue.SD_CARD_ERROR
         } else {
             RecordingIssue.NOT_RECORDING

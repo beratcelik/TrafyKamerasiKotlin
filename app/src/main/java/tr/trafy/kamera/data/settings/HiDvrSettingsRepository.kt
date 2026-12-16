@@ -3,6 +3,7 @@ package tr.trafy.kamera.data.settings
 import android.content.Context
 import android.util.Log
 import android.util.Xml
+import tr.trafy.kamera.data.media.HiDvrMediaRepository
 import tr.trafy.kamera.data.media.HiDvrRecordingWatch
 import tr.trafy.kamera.data.model.SettingItem
 import tr.trafy.kamera.data.model.SettingOption
@@ -227,8 +228,9 @@ class HiDvrSettingsRepository(private val context: Context) {
         val success = body != null && !isCgiFailure(body)
         Log.i(TAG, "Set $key=$value → success=$success (body=${body?.take(80)})")
 
-        // Always resume recording afterwards
-        val started = DashcamHttpClient.probe("$base/workmodecmd.cgi?&-cmd=start")
+        // Always resume recording afterwards. A refusal over the card shows on
+        // Home (report #47).
+        val started = HiDvrMediaRepository().startRecording(deviceIp)
         Log.d(TAG, "Start recording → $started")
 
         return success
@@ -293,7 +295,9 @@ class HiDvrSettingsRepository(private val context: Context) {
             else                -> FormatResult.OK
         }
         Log.i(TAG, "formatSdCard → $result (body=${body?.replace('\n', ' ')?.take(80)})")
-        val started = DashcamHttpClient.probe("$base/workmodecmd.cgi?&-cmd=start")
+        // A fresh card may still be mounting: the watch check that follows a
+        // format retries, so this start doesn't raise the card notice itself.
+        val started = HiDvrMediaRepository().start(deviceIp)
         Log.i(TAG, "formatSdCard: start recording → $started")
         return result
     }

@@ -14,6 +14,8 @@ import tr.trafy.kamera.data.media.EeasytechMediaRepository
 import tr.trafy.kamera.data.media.GeneralplusMediaRepository
 import tr.trafy.kamera.data.media.GeneralplusSpeakerMute
 import tr.trafy.kamera.data.media.HiDvrMediaRepository
+import tr.trafy.kamera.data.media.RecordingIssue
+import tr.trafy.kamera.data.media.HiDvrRecordingWatch
 import tr.trafy.kamera.data.model.ChipsetProtocol
 import tr.trafy.kamera.data.model.DeviceInfo
 import tr.trafy.kamera.data.model.MediaFile
@@ -66,6 +68,8 @@ sealed class MediaUiState {
     data object Error : MediaUiState()
     /** Trafy Uno only: the cam reports no readable recording (empty or faulty SD card). */
     data object NoReadableFiles : MediaUiState()
+    /** HiSilicon: the listing failed and the cam refused to record, "sd is not ready" (report #47). */
+    data object CardNotReady : MediaUiState()
 }
 
 /** Transient user-facing message kinds. Resolved to localized strings in MediaScreen. */
@@ -262,6 +266,13 @@ class MediaViewModel(app: Application) : AndroidViewModel(app) {
                 listedDevice = null
                 _uiState.value = MediaUiState.Error
                 resumeRecordingAfterFailedLoad(device)
+                // A cam that can't use its card fails every listing; say so
+                // instead of a bare "couldn't load" (report #47).
+                if (device.protocol == ChipsetProtocol.HI_DVR &&
+                    HiDvrRecordingWatch.issue.value == RecordingIssue.SD_CARD_ERROR
+                ) {
+                    _uiState.value = MediaUiState.CardNotReady
+                }
             }
         }
     }

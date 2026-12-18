@@ -291,10 +291,15 @@ class GeneralplusSettingsRepository(private val context: Context) {
 
         val success = GeneralplusSession.withSession { _, sendPacket, receive ->
             sendPacket(GeneralplusProtocol.buildTriggerAction(0, settingId))
-            val ack = receive(GeneralplusProtocol.CMD_MENU_SET_PARAMETER)
             // No ACK is expected for Format (camera busy formatting) and Factory Reset
             // (camera reboots immediately). As long as the session connected and the
-            // command was sent, treat it as success.
+            // command was sent, treat it as success. While formatting the cam goes
+            // silent and the read times out — that timeout must not escape: as a
+            // session error it made the app send the format again to a busy cam and
+            // say "network problem" although the card was formatted (2026-12-18).
+            val ack = runCatching { receive(GeneralplusProtocol.CMD_MENU_SET_PARAMETER) }
+                .onFailure { Log.w(TAG, "triggerAction: no answer (${it.javaClass.simpleName}) — camera busy with $key") }
+                .getOrNull()
             if (ack == null) Log.w(TAG, "triggerAction: no ACK — command sent, camera may be processing")
             else             Log.i(TAG, "triggerAction: ACK received")
             true

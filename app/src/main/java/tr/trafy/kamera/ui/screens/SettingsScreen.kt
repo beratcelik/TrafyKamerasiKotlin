@@ -70,6 +70,7 @@ import tr.trafy.kamera.data.model.SettingItem
 import tr.trafy.kamera.data.model.SettingOption
 import tr.trafy.kamera.data.settings.rememberCrashReportingPreference
 import tr.trafy.kamera.data.settings.rememberGpsLoggingPreference
+import tr.trafy.kamera.data.time.CamClockSync
 import tr.trafy.kamera.ui.theme.ColorBackground
 import tr.trafy.kamera.ui.theme.ColorDestructive
 import tr.trafy.kamera.ui.theme.ColorDivider
@@ -101,6 +102,8 @@ fun SettingsScreen(
     val actionFeedback by viewModel.actionFeedback.collectAsStateWithLifecycle()
     val wifiDialog by viewModel.wifiDialog.collectAsStateWithLifecycle()
     val apnDialog by viewModel.apnDialog.collectAsStateWithLifecycle()
+    val clockSyncedAt by viewModel.clockSyncedAt.collectAsStateWithLifecycle()
+    val clockSyncing by viewModel.clockSyncing.collectAsStateWithLifecycle()
 
     // Trigger load when the screen appears with a connected device
     LaunchedEffect(device) {
@@ -155,6 +158,9 @@ fun SettingsScreen(
                 onMyReports         = onMyReports,
                 appVersionName      = appVersionName,
                 currentDevice       = device,
+                clockSyncedAt       = clockSyncedAt,
+                clockSyncing        = clockSyncing,
+                onSyncClock         = viewModel::syncClockNow,
             )
 
             is SettingsUiState.Applying -> SettingsList(
@@ -173,6 +179,9 @@ fun SettingsScreen(
                 onMyReports         = onMyReports,
                 appVersionName      = appVersionName,
                 currentDevice       = device,
+                clockSyncedAt       = clockSyncedAt,
+                clockSyncing        = clockSyncing,
+                onSyncClock         = viewModel::syncClockNow,
             )
 
             is SettingsUiState.Error -> ErrorContent(
@@ -192,6 +201,8 @@ fun SettingsScreen(
                 SettingsActionFeedback.UnsupportedByCamera -> stringResource(R.string.settings_feedback_unsupported)
                 SettingsActionFeedback.WifiSaved   -> stringResource(R.string.settings_feedback_wifi_saved)
                 SettingsActionFeedback.ApnSaved    -> stringResource(R.string.settings_feedback_apn_saved)
+                SettingsActionFeedback.ClockSetOk     -> stringResource(R.string.settings_feedback_clock_ok)
+                SettingsActionFeedback.ClockSetFailed -> stringResource(R.string.settings_feedback_clock_failed)
                 is SettingsActionFeedback.Raw         -> feedback.message
                 is SettingsActionFeedback.AboutCamera -> feedback.message
             }
@@ -384,6 +395,83 @@ private fun NotConnectedContent(
  * Phone is the only source: every Trafy chipset we explored either lacks
  * a per-clip GPS retrieval path or reboots on the wire-level probe.
  */
+/**
+ * Date and Time: the cam's clock is set from the phone's at every connect
+ * ([CamClockSync]); this row says so, shows when it last worked on this
+ * connection and sets it again on demand. Users looked for a date/time item in
+ * the cam's own settings and found none (report #50, Trafy Uno).
+ */
+@Composable
+private fun CameraClockRow(
+    syncedAt: Long?,
+    syncing: Boolean,
+    enabled: Boolean,
+    onSetNow: () -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val status = if (syncedAt != null) {
+        stringResource(
+            R.string.settings_clock_last_set_fmt,
+            android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(syncedAt)),
+        )
+    } else {
+        stringResource(R.string.settings_clock_not_set)
+    }
+    Column {
+        Text(
+            text     = stringResource(R.string.settings_section_clock),
+            style    = MaterialTheme.typography.labelLarge,
+            color    = ColorTextSecondary,
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+        )
+        Card(
+            shape     = RoundedCornerShape(16.dp),
+            colors    = CardDefaults.cardColors(containerColor = ColorSurface),
+            elevation = CardDefaults.cardElevation(0.dp),
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                Text(
+                    text  = stringResource(R.string.settings_clock_title),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = ColorTextPrimary,
+                )
+                Text(
+                    text     = stringResource(R.string.settings_clock_description),
+                    style    = MaterialTheme.typography.bodySmall,
+                    color    = ColorTextSecondary,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+                Row(
+                    modifier              = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    verticalAlignment     = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text     = status,
+                        style    = MaterialTheme.typography.bodySmall,
+                        color    = ColorTextSecondary,
+                        modifier = Modifier.weight(1f).padding(end = 12.dp),
+                    )
+                    if (syncing) {
+                        CircularProgressIndicator(
+                            color       = ColorPrimary,
+                            strokeWidth = 2.dp,
+                            modifier    = Modifier.padding(horizontal = 12.dp).size(20.dp),
+                        )
+                    } else {
+                        TextButton(onClick = onSetNow, enabled = enabled) {
+                            Text(
+                                text  = stringResource(R.string.settings_clock_set_now),
+                                color = ColorPrimary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun GpsLoggingRow() {
     val (enabled, setEnabled) = rememberGpsLoggingPreference()
@@ -579,6 +667,9 @@ private fun SettingsList(
     onMyReports: () -> Unit,
     appVersionName: String,
     currentDevice: tr.trafy.kamera.data.model.DeviceInfo? = null,
+    clockSyncedAt: Long? = null,
+    clockSyncing: Boolean = false,
+    onSyncClock: () -> Unit = {},
 ) {
     var pendingItem by remember { mutableStateOf<SettingItem?>(null) }
     var pendingDestructive by remember { mutableStateOf<SettingItem?>(null) }
@@ -606,6 +697,18 @@ private fun SettingsList(
                         }
                     }
                 )
+            }
+            // The cam's clock is set from the phone at every connect; none of
+            // the cams has a date/time menu item of its own (report #50).
+            if (currentDevice != null && CamClockSync.isSupported(currentDevice.protocol)) {
+                item {
+                    CameraClockRow(
+                        syncedAt = clockSyncedAt,
+                        syncing  = clockSyncing,
+                        enabled  = !applying,
+                        onSetNow = onSyncClock,
+                    )
+                }
             }
             // Phone-side GPS toggle — same Card styling as [SettingsCard] so
             // it reads as the trailing row of the main settings grouping.

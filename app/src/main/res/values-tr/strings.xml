@@ -84,6 +84,8 @@
     <string name="media_gp_no_readable_files_title">Kamerada okunabilir kayıt yok</string>
     <string name="media_card_not_ready_title">Kamera hafıza kartını kullanamıyor</string>
     <string name="media_card_not_ready_detail">Bu yüzden kayıt yapmıyor ve kayıtları listelenemiyor. Kartı kamerada biçimlendirin: Ayarlar → SD Kartı Formatla (karttaki her şey silinir). Düzelmezse kartı değiştirin.</string>
+    <string name="media_date_unknown">Tarih bilinmiyor</string>
+    <string name="media_date_unknown_notice">Kamera uzun süre elektriksiz kalınca saatini kaybediyor; bu yüzden bazı kayıtların gerçek tarihi bilinmiyor. Bu kayıtlar listenin sonunda. Uygulama her bağlandığında kameranın saatini ayarlar.</string>
     <string name="media_gp_no_readable_files_detail">Kamera yeni açıldıysa veya kart yeni biçimlendirildiyse ilk kayıt yaklaşık bir dakika sonra görünür; biraz bekleyip tekrar deneyin. Sorun sürüyorsa kamera hafıza kartını okuyamıyor ve kayıt yapamıyor olabilir: Ayarlar → SD Kartı Biçimlendir ile kartı biçimlendirin (karttaki her şey silinir). Yine düzelmezse kartı değiştirin.</string>
     <string name="media_empty_photos">Henüz fotoğraf çekilmedi</string>
     <string name="media_empty_videos">Henüz video kaydedilmedi</string>
@@ -143,6 +145,14 @@
     <string name="settings_feedback_unsupported">Kamera bu değişikliği kabul etmedi. Cihazın firmware\'i bu ayarı değiştirmeyi desteklemiyor olabilir.</string>
     <string name="settings_feedback_wifi_saved">Wi-Fi şifresi güncellendi. Yeni şifreyle yeniden bağlanın.</string>
     <string name="settings_feedback_apn_saved">APN güncellendi.</string>
+    <string name="settings_feedback_clock_ok">Kameranın tarihi ve saati telefonunuza göre ayarlandı.</string>
+    <string name="settings_feedback_clock_failed">Kameranın saati ayarlanamadı. Kameraya bağlı olduğunuzdan emin olup tekrar deneyin.</string>
+    <string name="settings_section_clock">Tarih ve Saat</string>
+    <string name="settings_clock_title">Kameranın saati</string>
+    <string name="settings_clock_description">Kamera uzun süre elektriksiz kalınca saatini kaybedebilir. Uygulama her bağlandığında saati telefonunuza göre ayarlar.</string>
+    <string name="settings_clock_last_set_fmt">Son ayar: %1$s</string>
+    <string name="settings_clock_not_set">Bu bağlantıda henüz ayarlanmadı.</string>
+    <string name="settings_clock_set_now">Şimdi ayarla</string>
 
     <!-- "Kamera Hakkında" diyaloğu -->
     <string name="about_cam_label_model">Model</string>

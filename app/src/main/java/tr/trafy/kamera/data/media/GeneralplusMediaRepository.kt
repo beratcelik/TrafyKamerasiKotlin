@@ -83,6 +83,63 @@ class GeneralplusMediaRepository(
         /** Extracts the file index from a gp:// path. Returns -1 on invalid input. */
         fun fileIndexOf(path: String): Int =
             path.removePrefix(GP_PATH_PREFIX).toIntOrNull() ?: -1
+
+        /**
+         * The Uno's clock only survives short power cuts: after a day or two
+         * unpowered it starts again at 2024-01-01 00:00:00 (office Uno,
+         * 2026-12-18), and every recording until the app connects and sets the
+         * clock is stamped with that. Nothing the Uno records for real can be
+         * that old, so anything before this year has no known date (report #50).
+         */
+        private const val FIRST_REAL_YEAR = 2025
+
+        fun hasUnknownDate(entry: GpFileEntry): Boolean = entry.year < FIRST_REAL_YEAR
+
+        /**
+         * Newest first, so the most recent footage tops the Media grid even
+         * when the card holds hundreds of clips; ties (same second) fall back
+         * to the higher file index. Clips without a known date go after the
+         * dated ones, by file index: their 2024-01-01 stamps restart at every
+         * power-up, so sorting by them would interleave separate drives.
+         */
+        fun sortForDisplay(entries: List<GpFileEntry>): List<GpFileEntry> =
+            entries.sortedWith(
+                compareBy<GpFileEntry> { hasUnknownDate(it) }
+                    .thenByDescending { if (hasUnknownDate(it)) 0L else timeKey(it) }
+                    .thenByDescending { it.fileIndex }
+            )
+
+        /** The recording time packed into one comparable long (YYYYMMDDhhmmss). */
+        private fun timeKey(entry: GpFileEntry): Long =
+            (((((entry.year * 100L + entry.month) * 100 + entry.day) * 100 +
+                entry.hour) * 100 + entry.min) * 100 + entry.sec)
+
+        /**
+         * Constructs a filename like "2026_04_01_181126.avi" from a file entry.
+         * File extension is inferred from the type code byte. A clip with no
+         * known date also carries its file index ("2024_01_01_000118_17.avi"):
+         * every power-up restarts the stamps, so two drives' clips would
+         * otherwise share a name — and the name keys downloads, the local copy
+         * Play prefers, and the saved file in Downloads (report #50).
+         */
+        fun buildFileName(entry: GpFileEntry): String {
+            val ext = when (entry.typeCode.uppercaseChar()) {
+                'A', 'V'      -> "avi"
+                'J'           -> "jpg"
+                'L', 'K'      -> "avi"   // Locked/event recording
+                'S', 'O'      -> "avi"   // SOS recording
+                'T'           -> "mov"   // Time-lapse
+                'M', 'C', 'P' -> "mov"   // Various MOV types
+                'm', 'l', 's', 't' -> "mp4"  // MP4 variants
+                else          -> "avi"
+            }
+            val stamp = "%04d_%02d_%02d_%02d%02d%02d".format(
+                entry.year, entry.month, entry.day,
+                entry.hour, entry.min, entry.sec,
+            )
+            val index = if (hasUnknownDate(entry)) "_${entry.fileIndex}" else ""
+            return "$stamp$index.$ext"
+        }
     }
 
     // ── Public API ─────────────────────────────────────────────────────────────
@@ -223,16 +280,9 @@ class GeneralplusMediaRepository(
                 return@withSession null
             }
 
-            // Newest recording first so the most recent footage is at the top of
-            // the Media grid even when the card holds hundreds of clips; ties
-            // (same second) fall back to the higher file index.
-            entries.sortWith(
-                compareByDescending<GpFileEntry> { entry ->
-                    // Pack the recording timestamp into one comparable long (YYYYMMDDhhmmss).
-                    (((((entry.year * 100L + entry.month) * 100 + entry.day) * 100 +
-                        entry.hour) * 100 + entry.min) * 100 + entry.sec)
-                }.thenByDescending { it.fileIndex }
-            )
+            val sorted = sortForDisplay(entries)
+            entries.clear()
+            entries.addAll(sorted)
 
             // 4. Build MediaFile objects. Thumbnails are NOT fetched here: one
             //    GetThumbnail round trip per clip kept the whole Media screen on
@@ -279,6 +329,7 @@ class GeneralplusMediaRepository(
                     thumbnailUrl = if (cached) Uri.fromFile(thumbFile).toString() else "",
                     name         = name,
                     isPhoto      = isPhoto,
+                    dateUnknown  = hasUnknownDate(entry),
                 )
                 if (isPhoto) photos.add(media) else videos.add(media)
             }
@@ -654,27 +705,5 @@ class GeneralplusMediaRepository(
             offset += 13
         }
         return entries
-    }
-
-    /**
-     * Constructs a filename like "2026_04_01_181126.avi" from a file entry.
-     * File extension is inferred from the type code byte.
-     */
-    private fun buildFileName(entry: GpFileEntry): String {
-        val ext = when (entry.typeCode.uppercaseChar()) {
-            'A', 'V'      -> "avi"
-            'J'           -> "jpg"
-            'L', 'K'      -> "avi"   // Locked/event recording
-            'S', 'O'      -> "avi"   // SOS recording
-            'T'           -> "mov"   // Time-lapse
-            'M', 'C', 'P' -> "mov"   // Various MOV types
-            'm', 'l', 's', 't' -> "mp4"  // MP4 variants
-            else          -> "avi"
-        }
-        return "%04d_%02d_%02d_%02d%02d%02d.%s".format(
-            entry.year, entry.month, entry.day,
-            entry.hour, entry.min, entry.sec,
-            ext,
-        )
     }
 }

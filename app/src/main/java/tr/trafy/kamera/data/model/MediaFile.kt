@@ -30,4 +30,9 @@ data class MediaFile(
     // identity — sending 0 puts the cam into a degraded mode that drops most
     // audio frames. Null for chipsets that don't expose mtime.
     val mtimeEpoch: Long? = null,
+    // True when the recording's date is not real: the cam's clock had reset
+    // (Trafy Uno after long without power stamps 2024-01-01). The UI shows
+    // "date unknown" instead of the stamp, and the name — which then also
+    // carries the cam's file index — is not trusted to match a local copy.
+    val dateUnknown: Boolean = false,
 )

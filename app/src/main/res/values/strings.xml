@@ -84,6 +84,8 @@
     <string name="media_gp_no_readable_files_title">No readable recordings on the camera</string>
     <string name="media_card_not_ready_title">The camera can\'t use its memory card</string>
     <string name="media_card_not_ready_detail">So it isn\'t recording, and its recordings can\'t be listed. Format the card in the camera: Settings → Format SD Card (everything on it is erased). If that doesn\'t help, replace the card.</string>
+    <string name="media_date_unknown">Date unknown</string>
+    <string name="media_date_unknown_notice">The camera loses its clock when it\'s left without power for a long time, so some recordings have no real date. They\'re at the end of the list. The app sets the camera\'s clock every time you connect.</string>
     <string name="media_gp_no_readable_files_detail">If the camera was just switched on or the card was just formatted, the first recording appears after about a minute; wait a little and try again. If it keeps happening, the camera may be unable to read its memory card and therefore cannot record: format the card in Settings → Format SD Card (everything on it is erased). If that doesn\'t help, replace the card.</string>
     <string name="media_empty_photos">No photos captured</string>
     <string name="media_empty_videos">No videos recorded</string>
@@ -143,6 +145,14 @@
     <string name="settings_feedback_unsupported">The camera didn\'t accept this change. Its firmware may not support modifying this setting.</string>
     <string name="settings_feedback_wifi_saved">Wi-Fi password updated. Reconnect with the new password.</string>
     <string name="settings_feedback_apn_saved">APN updated.</string>
+    <string name="settings_feedback_clock_ok">The camera\'s date and time now match your phone.</string>
+    <string name="settings_feedback_clock_failed">Couldn\'t set the camera\'s clock. Make sure you\'re connected to the camera and try again.</string>
+    <string name="settings_section_clock">Date and time</string>
+    <string name="settings_clock_title">Camera clock</string>
+    <string name="settings_clock_description">The camera can lose its clock when it\'s left without power for a long time. The app sets it from your phone every time you connect.</string>
+    <string name="settings_clock_last_set_fmt">Last set at %1$s</string>
+    <string name="settings_clock_not_set">Not set yet on this connection.</string>
+    <string name="settings_clock_set_now">Set now</string>
 
     <!-- "About Camera" dialog -->
     <string name="about_cam_label_model">Model</string>

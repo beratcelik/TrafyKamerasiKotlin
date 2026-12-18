@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -657,6 +658,13 @@ private fun MediaGrid(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier            = Modifier.fillMaxSize()
     ) {
+        // Clips stamped while the cam's clock had reset (report #50) show no
+        // date; say why once, above the grid.
+        if (files.any { it.dateUnknown }) {
+            item(key = "date-unknown-notice", span = { GridItemSpan(maxLineSpan) }) {
+                DateUnknownNotice()
+            }
+        }
         items(files, key = { it.path }) { file ->
             MediaFileCard(
                 file          = file,
@@ -675,7 +683,7 @@ private fun MediaGrid(
             containerColor   = ColorSurface,
             title = {
                 Text(
-                    text     = file.name.substringBeforeLast('.'),
+                    text     = mediaTitle(file),
                     style    = MaterialTheme.typography.titleMedium,
                     color    = ColorTextPrimary,
                     maxLines = 2,
@@ -792,7 +800,7 @@ private fun MediaGrid(
             },
             text = {
                 Text(
-                    text  = file.name,
+                    text  = mediaTitle(file),
                     style = MaterialTheme.typography.bodyMedium,
                     color = ColorTextSecondary
                 )
@@ -947,7 +955,7 @@ private fun MediaFileCard(
                     )
                 } else {
                     Text(
-                        text     = formatFileName(file.name),
+                        text     = mediaTitle(file),
                         style    = MaterialTheme.typography.labelSmall,
                         color    = Color.White,
                         maxLines = 1,
@@ -973,6 +981,33 @@ private fun MediaFileCard(
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
+
+/**
+ * What a clip is called on its card and in its dialogs: the recording time,
+ * or "Date unknown" when the cam's clock had reset ([MediaFile.dateUnknown]) —
+ * a 2024-01-01 stamp would only mislead.
+ */
+@Composable
+private fun mediaTitle(file: MediaFile): String =
+    if (file.dateUnknown) stringResource(R.string.media_date_unknown)
+    else formatFileName(file.name)
+
+/** One-line explanation above the grid when some clips have no known date. */
+@Composable
+private fun DateUnknownNotice() {
+    Card(
+        shape     = RoundedCornerShape(12.dp),
+        colors    = CardDefaults.cardColors(containerColor = ColorSurface),
+        elevation = CardDefaults.cardElevation(0.dp),
+    ) {
+        Text(
+            text     = stringResource(R.string.media_date_unknown_notice),
+            style    = MaterialTheme.typography.bodySmall,
+            color    = ColorTextSecondary,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        )
+    }
+}
 
 /**
  * Converts "2024_01_15_120000.mp4" → "2024-01-15 12:00:00".

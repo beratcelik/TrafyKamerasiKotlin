@@ -394,7 +394,11 @@ class MediaViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val dir     = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        val outFile = File(dir, file.name)
+        // A dated clip's name is its recording time, so an existing file of
+        // that name is the same clip and is replaced. A clip with no known date
+        // can share its name with another drive's (report #50): never write
+        // over that one.
+        val outFile = if (file.dateUnknown) unusedFile(dir, file.name) else File(dir, file.name)
 
         val job = viewModelScope.launch {
             _downloading.value = _downloading.value + file.name
@@ -491,11 +495,28 @@ class MediaViewModel(app: Application) : AndroidViewModel(app) {
      * over a fresh cam stream when a downloaded copy exists.
      */
     fun localDownloadedFile(file: MediaFile): File? {
+        // Without a real date the name doesn't identify the recording, so a
+        // file of that name may be another drive's: stream it from the cam.
+        if (file.dateUnknown) return null
         val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         val candidate = File(dir, file.name)
         return candidate.takeIf { it.exists() && it.length() > 0L }
     }
 
+
+    /** [name] in [dir], or "name (2).ext", "name (3).ext"… when it's taken. */
+    private fun unusedFile(dir: File, name: String): File {
+        val first = File(dir, name)
+        if (!first.exists()) return first
+        val base = name.substringBeforeLast('.')
+        val ext  = name.substringAfterLast('.', "")
+        var n = 2
+        while (true) {
+            val candidate = File(dir, if (ext.isEmpty()) "$base ($n)" else "$base ($n).$ext")
+            if (!candidate.exists()) return candidate
+            n++
+        }
+    }
 
     /**
      * HTTP streaming download with progress reporting. Uses the same

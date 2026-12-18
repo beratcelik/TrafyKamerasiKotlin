@@ -631,6 +631,7 @@ class DashcamViewModel(application: Application) : AndroidViewModel(application)
                 // with stale RTCs and lose time when powered off without a
                 // backup battery, which produces wrong SD-card timestamps.
                 // See [CamClockSync] for the per-chipset endpoint table.
+                tr.trafy.kamera.data.time.CamClockSync.onNewConnection()
                 viewModelScope.launch {
                     runCatching {
                         tr.trafy.kamera.data.time.CamClockSync

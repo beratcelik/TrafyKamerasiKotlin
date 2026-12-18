@@ -5,6 +5,9 @@ import tr.trafy.kamera.data.generalplus.GeneralplusProtocol
 import tr.trafy.kamera.data.generalplus.GeneralplusSession
 import tr.trafy.kamera.data.model.ChipsetProtocol
 import tr.trafy.kamera.data.network.DashcamHttpClient
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.Calendar
 
 /**
@@ -22,6 +25,9 @@ import java.util.Calendar
  * handshake-success path. Non-fatal — we never block the UI on it and
  * silently swallow failures (the cam reaching us at all is enough to
  * keep the user productive; the wrong-timestamp problem is a polish item).
+ * Settings shows when it last worked and can run it again ("Şimdi ayarla",
+ * report #50: the Trafy Uno loses its clock after ~a day without power, and
+ * users looking for a date/time setting didn't know the app sets it).
  *
  * **Per-chipset endpoint**:
  *  - Easytech: `GET /app/setsystime?date=YYYYMMDDhhmmss`
@@ -39,6 +45,28 @@ object CamClockSync {
 
     private const val TAG = "Trafy.CamClockSync"
 
+    private val _lastSyncedAt = MutableStateFlow<Long?>(null)
+
+    /**
+     * Wall-clock millis of the last set the cam acknowledged on the current
+     * connection, or null when none has yet. Reset by [onNewConnection].
+     */
+    val lastSyncedAt: StateFlow<Long?> = _lastSyncedAt.asStateFlow()
+
+    /** A new cam connection: the previous cam's sync no longer applies. */
+    fun onNewConnection() {
+        _lastSyncedAt.value = null
+    }
+
+    /** Whether [syncFromPhoneClock] can set this chipset's clock at all. */
+    fun isSupported(protocol: ChipsetProtocol): Boolean = when (protocol) {
+        ChipsetProtocol.EEASYTECH,
+        ChipsetProtocol.HI_DVR,
+        ChipsetProtocol.GENERALPLUS,
+        ChipsetProtocol.ALLWINNER_V853 -> true
+        else                           -> false
+    }
+
     /**
      * Push phone-local clock to the cam. Returns `true` when the cam
      * acknowledged the set; `false` when the chipset has no Phase-1
@@ -47,7 +75,7 @@ object CamClockSync {
      */
     suspend fun syncFromPhoneClock(protocol: ChipsetProtocol): Boolean {
         val stamp = phoneNowStamp()
-        return when (protocol) {
+        val acked = when (protocol) {
             ChipsetProtocol.EEASYTECH -> {
                 val url = "http://${protocol.deviceIp}/app/setsystime?date=$stamp"
                 Log.i(TAG, "Easytech setsystime → $stamp")
@@ -86,6 +114,8 @@ object CamClockSync {
                 false
             }
         }
+        if (acked) _lastSyncedAt.value = System.currentTimeMillis()
+        return acked
     }
 
     /**
@@ -112,17 +142,20 @@ object CamClockSync {
      * ACK (TYPE_ACK = 0x02, vendor mode echo).
      */
     private suspend fun syncGeneralplus(): Boolean {
-        val now = Calendar.getInstance()
-        val packet = GeneralplusProtocol.buildSetSystemTime(
-            cmdIdx = 0x00,
-            year   = now.get(Calendar.YEAR),
-            month  = now.get(Calendar.MONTH) + 1,
-            day    = now.get(Calendar.DAY_OF_MONTH),
-            hour   = now.get(Calendar.HOUR_OF_DAY),
-            minute = now.get(Calendar.MINUTE),
-            second = now.get(Calendar.SECOND),
-        )
         val ack = GeneralplusSession.withSession { _, sendPacket, receive ->
+            // Read the clock only now, after AuthDevice: a session opened right
+            // after another one waits ~6 s for auth, and a time taken before it
+            // left the cam that far behind (report #50). iOS already did this.
+            val now = Calendar.getInstance()
+            val packet = GeneralplusProtocol.buildSetSystemTime(
+                cmdIdx = 0x00,
+                year   = now.get(Calendar.YEAR),
+                month  = now.get(Calendar.MONTH) + 1,
+                day    = now.get(Calendar.DAY_OF_MONTH),
+                hour   = now.get(Calendar.HOUR_OF_DAY),
+                minute = now.get(Calendar.MINUTE),
+                second = now.get(Calendar.SECOND),
+            )
             sendPacket(packet)
             // Cam ACKs with mode=VENDOR (0xFF), cmdId=0x00, type=ACK.
             // `receive` matches by cmdId — pass 0x00 to wait for the vendor ack.

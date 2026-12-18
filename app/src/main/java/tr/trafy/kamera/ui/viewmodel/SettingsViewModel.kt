@@ -9,6 +9,7 @@ import tr.trafy.kamera.data.model.ChipsetProtocol
 import tr.trafy.kamera.data.model.DeviceInfo
 import tr.trafy.kamera.data.model.SettingItem
 import tr.trafy.kamera.data.model.TrafyModelIdentifier
+import tr.trafy.kamera.data.time.CamClockSync
 import tr.trafy.kamera.data.settings.AllwinnerSettingsRepository
 import tr.trafy.kamera.data.settings.EeasytechSettingsRepository
 import tr.trafy.kamera.data.settings.GeneralplusSettingsRepository
@@ -62,6 +63,9 @@ sealed class SettingsActionFeedback {
     data object UnsupportedByCamera : SettingsActionFeedback()
     data object WifiSaved   : SettingsActionFeedback()
     data object ApnSaved    : SettingsActionFeedback()
+    /** "Şimdi ayarla": the cam took the phone's date and time. */
+    data object ClockSetOk     : SettingsActionFeedback()
+    data object ClockSetFailed : SettingsActionFeedback()
     data class  Raw(val message: String) : SettingsActionFeedback()
     /** "Kamera Hakkında" summary — gets its own dialog title. */
     data class  AboutCamera(val message: String) : SettingsActionFeedback()
@@ -89,6 +93,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     private val _apnDialog = MutableStateFlow<ApnDialogState>(ApnDialogState.Hidden)
     val apnDialog: StateFlow<ApnDialogState> = _apnDialog.asStateFlow()
+
+    /** When the cam last took the phone's clock on this connection ([CamClockSync]). */
+    val clockSyncedAt: StateFlow<Long?> = CamClockSync.lastSyncedAt
+
+    private val _clockSyncing = MutableStateFlow(false)
+    val clockSyncing: StateFlow<Boolean> = _clockSyncing.asStateFlow()
 
     private var loadedForDevice: DeviceInfo? = null
     private var eeasyRepo: EeasytechSettingsRepository? = null
@@ -274,6 +284,25 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun clearActionFeedback() { _actionFeedback.update { null } }
+
+    /**
+     * "Şimdi ayarla" on the Date and Time row: sets the cam's clock from the
+     * phone again, on top of the automatic set at every connect (report #50).
+     */
+    fun syncClockNow() {
+        val device = loadedForDevice ?: return
+        if (_clockSyncing.value) return
+        _clockSyncing.value = true
+        viewModelScope.launch {
+            val ok = runCatching { CamClockSync.syncFromPhoneClock(device.protocol) }
+                .onFailure { Log.w(TAG, "clock sync threw: ${it.message}") }
+                .getOrDefault(false)
+            _clockSyncing.value = false
+            _actionFeedback.update {
+                if (ok) SettingsActionFeedback.ClockSetOk else SettingsActionFeedback.ClockSetFailed
+            }
+        }
+    }
 
     /** Opens the Wi-Fi password dialog and fetches current settings from the camera. */
     fun openWifiSettings() {

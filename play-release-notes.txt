@@ -1,6 +1,6 @@
 <tr-TR>
-Trafy Uno kayıtlarını izlerken ses artık kameradan değil telefondan geliyor. Trafy Uno Pro ve Trafy Dos hafıza kartını kullanamadığında uygulama bunu bildiriyor. Ayarlar'a Tarih ve Saat bölümü eklendi: kameranın saatini telefonunuza göre ayarlayabilirsiniz. Trafy Uno'nun saati sıfırlanmışken çekilen kayıtlar artık yanlış tarihle değil "Tarih bilinmiyor" olarak görünüyor. Trafy Uno'da SD kart biçimlendirirken çıkan yanlış bağlantı uyarısı giderildi.
+Sorun bildirirken telefon ve kamera modeliniz ile kısa bir uygulama günlüğü artık her rapora ekleniyor; böylece bildirdiğiniz sorunları inceleyip çözebiliyoruz. Konum bilgisi asla gönderilmez.
 </tr-TR>
 <en-US>
-When you watch Trafy Uno recordings, the sound now plays on your phone instead of the camera. The app now tells you when a Trafy Uno Pro or Trafy Dos can't use its memory card. Settings has a new Date and Time section to set the camera's clock from your phone. Trafy Uno recordings made while its clock had reset now show "Date unknown" instead of a wrong date. Fixed a false connection error when formatting the SD card on the Trafy Uno.
+Problem reports now always include your phone and camera models and a short app log, so we can look into and fix what you report. Your location is never sent.
 </en-US>

@@ -205,8 +205,7 @@
     <string name="report_email_label">Email (optional)</string>
     <string name="report_email_hint">Only used to get back to you about this report.</string>
     <string name="report_email_invalid">Please enter a valid e-mail address, or leave the field empty.</string>
-    <string name="report_include_diagnostics">Include diagnostics</string>
-    <string name="report_diagnostics_caption">Sends your device model, Android and app version, and a short app log excerpt. Location/GPS data is never sent.</string>
+    <string name="report_diagnostics_caption">Your report includes your phone and camera models, the Android and app versions and a short excerpt of the app\'s log, which we need to look into the problem. Location/GPS data is never sent.</string>
     <string name="report_submit">Send</string>
     <string name="report_sending">Sending…</string>
     <string name="report_sent_title">Thank you!</string>

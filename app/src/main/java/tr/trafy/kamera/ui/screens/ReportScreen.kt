@@ -17,8 +17,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
@@ -108,7 +106,6 @@ fun ReportScreen(
     var selectedType by rememberSaveable { mutableStateOf(FeedbackType.Bug) }
     var description by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
-    var includeDiagnostics by rememberSaveable { mutableStateOf(true) }
 
     val sending = state is ReportUiState.Sending
     // Validate up front: the server 400s a malformed contactEmail, and a
@@ -221,37 +218,18 @@ fun ReportScreen(
                 colors          = fieldColors,
             )
 
-            // Diagnostics opt-out — the caption spells out exactly what is
-            // attached (KVKK transparency) and that location is never sent.
-            Row(verticalAlignment = Alignment.Top) {
-                Checkbox(
-                    checked         = includeDiagnostics,
-                    onCheckedChange = { includeDiagnostics = it },
-                    enabled         = !sending,
-                    colors          = CheckboxDefaults.colors(
-                        checkedColor   = ColorPrimary,
-                        uncheckedColor = ColorTextSecondary,
-                        checkmarkColor = ColorTextPrimary,
-                    ),
-                )
-                Column(modifier = Modifier.padding(top = 12.dp)) {
-                    Text(
-                        text  = stringResource(R.string.report_include_diagnostics),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = ColorTextPrimary,
-                    )
-                    Text(
-                        text     = stringResource(R.string.report_diagnostics_caption),
-                        style    = MaterialTheme.typography.bodySmall,
-                        color    = ColorTextSecondary,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-            }
+            // Diagnostics always go along: a report without the log and the
+            // camera model can't be looked into (#51). The caption says exactly
+            // what is attached (KVKK transparency) and that location never is.
+            Text(
+                text  = stringResource(R.string.report_diagnostics_caption),
+                style = MaterialTheme.typography.bodySmall,
+                color = ColorTextSecondary,
+            )
 
             Spacer(Modifier.height(4.dp))
             Button(
-                onClick  = { viewModel.submit(selectedType, description, email, includeDiagnostics) },
+                onClick  = { viewModel.submit(selectedType, description, email) },
                 enabled  = description.isNotBlank() && emailValid && !sending,
                 shape    = RoundedCornerShape(12.dp),
                 colors   = ButtonDefaults.buttonColors(containerColor = ColorPrimary),

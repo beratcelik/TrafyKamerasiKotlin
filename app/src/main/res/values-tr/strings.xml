@@ -205,8 +205,7 @@
     <string name="report_email_label">E-posta (isteğe bağlı)</string>
     <string name="report_email_hint">Yalnızca bu bildirimle ilgili size dönüş yapmak için kullanılır.</string>
     <string name="report_email_invalid">Geçerli bir e-posta adresi girin veya alanı boş bırakın.</string>
-    <string name="report_include_diagnostics">Tanılama bilgilerini ekle</string>
-    <string name="report_diagnostics_caption">Cihaz modeli, Android ve uygulama sürümü ile kısa bir uygulama günlüğü kesiti gönderilir. Konum/GPS verisi asla gönderilmez.</string>
+    <string name="report_diagnostics_caption">Rapora telefonunuzun ve kameranızın modeli, Android ve uygulama sürümü ile kısa bir uygulama günlüğü kesiti eklenir; sorunu ancak bunlarla inceleyebiliyoruz. Konum/GPS verisi asla gönderilmez.</string>
     <string name="report_submit">Gönder</string>
     <string name="report_sending">Gönderiliyor…</string>
     <string name="report_sent_title">Teşekkürler!</string>

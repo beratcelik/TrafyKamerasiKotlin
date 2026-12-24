@@ -40,9 +40,9 @@ object ReportPayload {
         }
 
     /**
-     * User-submitted feedback. [includeDiagnostics] gates the optional extras
-     * (log excerpt + connected dashcam SSID); the fields the API requires on
-     * every report (device model, OS/app version, locale) are always present.
+     * User-submitted feedback. Always carries the log excerpt and the dashcam
+     * model: they used to be opt-out, and reports without them (#51) couldn't
+     * be looked into at all. The form says what goes along; never location.
      */
     fun feedback(
         context: Context,
@@ -50,9 +50,8 @@ object ReportPayload {
         description: String,
         contactEmail: String?,
         logs: String?,
-        includeDiagnostics: Boolean,
     ): JSONObject =
-        base(context, reportType, includeDashcamModel = includeDiagnostics).apply {
+        base(context, reportType).apply {
             put("description", description.take(MAX_DESCRIPTION_CHARS))
             // Invalid emails are dropped rather than sent: the server 400s the
             // whole report on a malformed contactEmail, and a queued offline
@@ -61,7 +60,7 @@ object ReportPayload {
             contactEmail?.trim()
                 ?.takeIf { it.isNotBlank() && android.util.Patterns.EMAIL_ADDRESS.matcher(it).matches() }
                 ?.let { put("contactEmail", it.take(MAX_EMAIL_CHARS)) }
-            if (includeDiagnostics) logs?.let { put("logs", it.take(MAX_LOGS_CHARS)) }
+            logs?.let { put("logs", it.take(MAX_LOGS_CHARS)) }
         }
 
     /**
@@ -72,7 +71,6 @@ object ReportPayload {
     private fun base(
         context: Context,
         reportType: String,
-        includeDashcamModel: Boolean = true,
     ): JSONObject {
         val app = context.applicationContext
         val pkgInfo = runCatching { app.packageManager.getPackageInfo(app.packageName, 0) }.getOrNull()
@@ -88,7 +86,7 @@ object ReportPayload {
             put("deviceModel", Build.MODEL ?: "")
             put("deviceBrand", Build.BRAND ?: "")
             put("locale", Locale.getDefault().toLanguageTag())
-            if (includeDashcamModel) putDashcam(app)
+            putDashcam(app)
             put("occurredAt", iso8601Now())
         }
     }

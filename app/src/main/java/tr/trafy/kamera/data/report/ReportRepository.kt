@@ -73,10 +73,9 @@ class ReportRepository(private val context: Context) {
         reportType: String,
         description: String,
         contactEmail: String?,
-        includeDiagnostics: Boolean,
     ): SubmitResult = withContext(Dispatchers.IO) {
-        val logs = if (includeDiagnostics) DiagnosticsCollector.captureLogcat() else null
-        val payload = ReportPayload.feedback(context, reportType, description, contactEmail, logs, includeDiagnostics)
+        val logs = DiagnosticsCollector.captureLogcat()
+        val payload = ReportPayload.feedback(context, reportType, description, contactEmail, logs)
         when (ReportHttpClient.post(context, reportsUrl, payload.toString())) {
             ReportHttpClient.Result.Accepted -> {
                 // Remember it so the app can later show "your report was fixed".

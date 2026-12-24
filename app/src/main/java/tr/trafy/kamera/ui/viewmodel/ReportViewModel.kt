@@ -48,7 +48,7 @@ class ReportViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { repo.flushPending() }
     }
 
-    fun submit(type: FeedbackType, description: String, contactEmail: String, includeDiagnostics: Boolean) {
+    fun submit(type: FeedbackType, description: String, contactEmail: String) {
         if (description.isBlank()) return
         if (_state.value is ReportUiState.Sending) return
         viewModelScope.launch {
@@ -58,7 +58,6 @@ class ReportViewModel(application: Application) : AndroidViewModel(application) 
                     reportType         = type.apiValue,
                     description        = description.trim(),
                     contactEmail       = contactEmail.trim().takeIf { it.isNotBlank() },
-                    includeDiagnostics = includeDiagnostics,
                 )
             ) {
                 ReportRepository.SubmitResult.Sent   -> ReportUiState.Sent
